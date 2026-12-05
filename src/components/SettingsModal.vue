@@ -113,13 +113,16 @@
                 <ion-list-header>
                     <ion-label class="section-header">Info</ion-label>
                 </ion-list-header>
-                <ion-item lines="none">
+                <ion-item>
                     <ion-label class="ion-text-wrap">
                         <p>Grocerease helps you manage your shopping list efficiently.</p>
                         <p style="margin-top: 8px; font-size: 0.9em; color: var(--ion-color-medium);">
                             © 2026 Grocerease. All rights reserved.
                         </p>
                     </ion-label>
+                </ion-item>
+                <ion-item button lines="none" @click="openPrivacyPolicy">
+                    <ion-label>Privacy policy</ion-label>
                 </ion-item>
             </ion-list>
 
@@ -238,6 +241,12 @@ const importPreviewText = computed(() => {
     }
     return [parts.join(', '), ...parsed.warnings].filter(Boolean).join(' ');
 });
+
+const privacyPolicyUrl = 'https://github.com/Radakxx/grocerease/blob/main/PRIVACY.md';
+
+function openPrivacyPolicy() {
+    window.open(privacyPolicyUrl, '_blank');
+}
 
 function openModal() {
     settingsModal.value?.$el.present();
