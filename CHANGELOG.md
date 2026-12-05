@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1
+
+### Added
+
+- A privacy policy, linked from Settings.
+
+### Fixed
+
+- Content no longer draws behind the Android status and navigation bars.
+
 ## 1.0.0
 
 First public release of GrocerEase, an on-device grocery list manager.
