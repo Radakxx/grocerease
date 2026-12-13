@@ -102,7 +102,7 @@ Three **mutually exclusive** modes:
 - **Setting:** “Enable history” in Settings. Persisted; when turned **off**, persisted history is **flushed** and cleared from storage.
 - **When enabled:** Completing a **regular** item on the Shopping list or checking off a **one-time** item stores a **snapshot** (including nested structure for regular items). Newest entries appear **first**. Duplicate logical entries for the same source id are **replaced** (upsert).
 - **UI:** A **History** section lists entries (tap target). **Tap an entry** to **undo**: for regular items, **checked** state is restored from the snapshot by id (name/note on live items are not overwritten); deleted tree nodes are not recreated. For one-time items, the item is **restored** to the one-time list. The entry is removed after undo.
-- **Flush:** A bottom **Flush** control clears all history entries.
+- **Flush:** A **Flush** control in the History section header clears all history entries. It scrolls with that section.
 
 ---
 
