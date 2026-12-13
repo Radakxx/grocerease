@@ -40,8 +40,17 @@
         lines="full"
         class="history-list"
       >
-        <ion-list-header>
+        <ion-list-header class="history-list-header">
           <ion-label class="history-header">History</ion-label>
+          <ion-button
+            class="history-flush-button"
+            fill="outline"
+            size="small"
+            aria-label="Flush history"
+            @click.stop="handleFlushHistory"
+          >
+            Flush
+          </ion-button>
         </ion-list-header>
 
         <ion-item
@@ -58,29 +67,11 @@
         </ion-item>
       </ion-list>
     </ion-content>
-
-    <!-- Teleport to ion-app (not body): body-level z-index would paint above all in-app overlays (e.g. settings modal at ~20000). -->
-    <Teleport v-if="teleportTarget" :to="teleportTarget">
-      <div
-        v-if="showFlushButton"
-        class="history-flush-fixed"
-      >
-        <ion-button
-          class="history-flush-button"
-          fill="outline"
-          aria-label="Flush history"
-          @click="handleFlushHistory"
-        >
-          Flush
-        </ion-button>
-      </div>
-    </Teleport>
   </ion-page>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, inject, onMounted, onUnmounted } from 'vue';
-import { useRoute } from 'vue-router';
 import { IonPage, IonTitle, IonContent, IonList, IonListHeader, IonItem, IonLabel, IonCheckbox, IonButton } from '@ionic/vue';
 import { useItemsList, type ShoppingListItem, type OneTimeItem } from '@/composables/items';
 import ShoppingListItemComponent from '@/components/ShoppingListItem.vue';
@@ -95,13 +86,7 @@ import {
   restoreRegularFromHistory,
 } from '@/utils/shoppingList';
 
-const route = useRoute();
 const { historyEnabled, noteRowLayoutClass } = useSettings();
-
-// During dev hot-reload / full reloads, the Teleport target (`ion-app`) can be torn down
-// before this component unmount cleanup runs. Guarding the Teleport with a real element
-// reference prevents Vue from trying to patch/unpatch against a missing target.
-const teleportTarget = ref<HTMLElement | null>(null);
 
 const { 
   items, 
@@ -118,12 +103,6 @@ const {
   removeHistoryEntry,
 } = useHistory();
 
-const showFlushButton = computed(
-  () =>
-    historyEnabled.value &&
-    historyItems.value.length > 0 &&
-    route.path.includes('/tabs/tab2'),
-);
 const oneTimeItemModal = ref<InstanceType<typeof AddOneTimeItemModal>>();
 const registerAddHandler = inject<(path: string, fn: (() => void) | null) => void>('registerAddHandler')!;
 
@@ -146,7 +125,6 @@ const checkedItemsCount = computed(() => {
 const previouslyCheckedItems = ref<Set<ShoppingListItem>>(new Set());
 
 onMounted(() => {
-  teleportTarget.value = document.querySelector('ion-app');
   registerAddHandler('/tabs/tab2', () => openOneTimeItemModal());
 });
 
@@ -218,9 +196,9 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
 <style>
 /* Ionic computes scroll insets dynamically in fullscreen mode. On Tab2 those insets
    can become much larger than the real content, creating a long blank scroll tail.
-   Force a sane bottom padding on the actual scroll element. */
+   Cap the bottom padding so the last history row can scroll clear of the tab bar. */
 .shopping-list-page ion-content::part(scroll) {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 92px) !important;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px) !important;
 }
 
 /* Right side: Ionic adds safe area only on .item-inner's right, so we zero end padding
@@ -296,12 +274,19 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
   margin-top: 8px;
 }
 
+.history-list-header {
+  position: relative;
+  align-items: center;
+  min-height: 48px;
+}
+
 .history-header {
   text-align: center;
   width: 100%;
   font-weight: 500;
   color: var(--ion-color-dark);
   opacity: 0.7;
+  pointer-events: none;
 }
 
 .history-row {
@@ -314,26 +299,18 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
   opacity: 0.7;
 }
 
-/* Inside ion-app: above tab bar (~100) and Add FAB (101), below Ionic overlays (ion-modal uses 20000+) */
-.history-flush-fixed {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 100px);
-  z-index: 150;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  pointer-events: none;
-}
-
-.history-flush-fixed .history-flush-button {
-  pointer-events: auto;
+.history-flush-button {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
   margin: 0;
-  min-width: 180px;
-  height: 40px;
-  font-size: 14px;
+  height: 32px;
+  font-size: 13px;
   font-weight: 600;
+  --padding-start: 12px;
+  --padding-end: 12px;
   --border-width: 2px;
   --border-color: #2563eb;
   --border-style: solid;
@@ -341,7 +318,6 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
   --background: transparent;
   --background-activated: rgba(37, 99, 235, 0.08);
   --background-hover: rgba(37, 99, 235, 0.06);
-  --box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.15);
-  --border-radius: 10px;
+  --border-radius: 8px;
 }
 </style>
