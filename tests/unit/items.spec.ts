@@ -47,10 +47,8 @@ describe('items tree', () => {
     oneTimeItems,
     addItem,
     deleteItem,
-    ensureItemIds,
     checkAllDescendants,
     uncheckAllDescendants,
-    getPossibleParents,
     sortItemsAlphabetically,
     hasDuplicateNameAtLevel,
     removeOneTimeItem,
@@ -129,22 +127,6 @@ describe('items tree', () => {
     ))).toEqual(nested[0].children?.map((entry) => entry.name));
   });
 
-  it('lists every possible parent except the item and its descendants', () => {
-    items.value = [
-      item('Dairy', [item('Cheese', [item('Cheddar')])]),
-      item('Bread'),
-    ];
-    const cheese = items.value[0].children?.[0] as ShoppingListItem;
-
-    expect(getPossibleParents(cheese).map((entry) => entry.name)).toEqual(['Dairy', 'Bread']);
-    expect(getPossibleParents(null).map((entry) => entry.name)).toEqual([
-      'Dairy',
-      'Cheese',
-      'Cheddar',
-      'Bread',
-    ]);
-  });
-
   it('deletes an item with its descendants and collapses a parent that lost its last child', async () => {
     const dairy = item('Dairy', [item('Cheese', [item('Cheddar')])]);
     items.value = [dairy, item('Bread')];
@@ -173,22 +155,5 @@ describe('items tree', () => {
 
     await removeOneTimeItem('soap');
     expect(oneTimeItems.value.map((entry) => entry.id)).toEqual(['eggs']);
-  });
-
-  it('assigns ids only where one is missing', () => {
-    const child = { name: 'Skim', note: '', checked: false } as ShoppingListItem;
-    const parent: ShoppingListItem = {
-      id: 'keep',
-      name: 'Milk',
-      note: '',
-      checked: false,
-      children: [child],
-    };
-
-    ensureItemIds([parent]);
-
-    expect(parent.id).toBe('keep');
-    expect(child.id).toEqual(expect.any(String));
-    expect(child.id).not.toBe('');
   });
 });

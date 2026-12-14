@@ -133,11 +133,6 @@ export async function removeHistoryEntry(entryId: string): Promise<void> {
   await saveHistoryToStorage();
 }
 
-// Convenience wrapper so Tab2Page can keep a single “undo” call site.
-export async function undoHistoryEntry(entry: HistoryEntry): Promise<void> {
-  await removeHistoryEntry(entry.entryId);
-}
-
 /** History is loaded once at startup by App.vue; this only exposes the shared state. */
 export function useHistory() {
   return {
@@ -147,7 +142,6 @@ export function useHistory() {
     addToHistoryFromOneTime,
     flushHistory,
     removeHistoryEntry,
-    undoHistoryEntry,
   };
 }
 

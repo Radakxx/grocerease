@@ -35,7 +35,7 @@ export async function finishOneTimeItem(
   recordHistory: (item: OneTimeItem) => Promise<void>,
   removeById: (id: string) => Promise<void>,
 ): Promise<void> {
-  if (!checked || !item.id) return;
+  if (!checked) return;
   const id = item.id;
   if (historyEnabled) {
     await recordHistory(item);

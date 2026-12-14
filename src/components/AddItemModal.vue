@@ -78,7 +78,7 @@
                 <ion-item class="item-legacy sub-items-header">
                     <div><strong>Sub-items:</strong></div>
                 </ion-item>
-                <ion-item v-for="(child, index) in localChildren" :key="child.id ?? index" class="item-legacy sub-item-row">
+                <ion-item v-for="(child, index) in localChildren" :key="child.id" class="item-legacy sub-item-row">
                     <ion-label class="sub-item-name">{{ child.name }}</ion-label>
                     <ion-button slot="end" fill="clear" @click="removeChild(index)">
                         <ion-icon slot="icon-only" :icon="trash"></ion-icon>
@@ -109,6 +109,7 @@ import {
 import { ref, defineProps, defineEmits, computed } from 'vue';
 import { add, trash } from 'ionicons/icons';
 import type { ShoppingListItem } from '@/composables/items';
+import { useItemsList } from '@/composables/items';
 import { NAME_SEPARATOR_ERROR, nameHasSeparator } from '@/utils/itemTransfer';
 import { createId } from '@/utils/ids';
 import { cloneItemTree, sameItem, type ParentOption } from '@/utils/itemEdit';
@@ -122,6 +123,8 @@ const emit = defineEmits<{
     (e: 'item-confirmed', name: string, parent: ShoppingListItem | null, children?: ShoppingListItem[], note?: string, checked?: boolean): void;
     (e: 'closed'): void;
 }>();
+
+const { checkAllDescendants, uncheckAllDescendants } = useItemsList();
 
 const addItemModal = ref();
 const addItemModalText = ref('');
@@ -249,39 +252,17 @@ const removeChild = (index: number) => {
     localChildren.value.splice(index, 1);
 };
 
-// Helper functions to check/uncheck all descendants (matching behavior from items list)
-const checkAllDescendants = (children: ShoppingListItem[]) => {
-    for (const child of children) {
-        if (!child.checked) {
-            child.checked = true;
-        }
-        if (child.children) {
-            checkAllDescendants(child.children);
-        }
-    }
-};
-
-const uncheckAllDescendants = (children: ShoppingListItem[]) => {
-    for (const child of children) {
-        child.checked = false;
-        if (child.children) {
-            uncheckAllDescendants(child.children);
-        }
-    }
-};
-
-// Handle checkbox change - propagate to children like in the items list
+// Propagate to all sub-items, the same way the Items tab checkbox does.
 const handleCheckboxChange = (event: CustomEvent) => {
     const checked = event.detail.checked;
     localChecked.value = checked;
-    
-    // Propagate to all children (matching behavior from HierarchicalItem)
-    if (checked) {
-        // Check parent: check all descendants
-        checkAllDescendants(localChildren.value);
-    } else {
-        // Uncheck parent: uncheck all descendants
-        uncheckAllDescendants(localChildren.value);
+    for (const child of localChildren.value) {
+        child.checked = checked;
+        if (checked) {
+            checkAllDescendants(child);
+        } else {
+            uncheckAllDescendants(child);
+        }
     }
 };
 
@@ -359,6 +340,17 @@ ion-item ion-label[position="stacked"] {
 .checkbox-item ion-label[position="stacked"] {
     width: 100%;
     margin-bottom: 0;
+}
+
+/* Centre the box between the row's lines (a stacked label otherwise pushes it
+   down), and line its centre up with the add and trash icons below it.
+   The shared Items-tab style sets a 16px end margin; 4px puts the box's centre
+   on the same vertical line as those icons. */
+.checkbox-item ion-checkbox {
+    align-self: center;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-inline-end: 4px;
 }
 
 .children-section ion-item {

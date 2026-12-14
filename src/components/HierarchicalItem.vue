@@ -136,7 +136,7 @@ const hasStructuralChildren = computed(
 );
 
 const displayChildren = computed((): ShoppingListItem[] => {
-  if (props.searchActive && props.searchChildMap != null && props.item.id != null) {
+  if (props.searchActive && props.searchChildMap != null) {
     return props.searchChildMap.get(props.item.id) ?? [];
   }
   return props.item.children ?? [];
