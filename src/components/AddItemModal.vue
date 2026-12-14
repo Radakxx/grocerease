@@ -109,6 +109,7 @@ import { ref, defineProps, defineEmits, watch, computed } from 'vue';
 import { add, trash } from 'ionicons/icons';
 import type { ShoppingListItem } from '@/composables/items';
 import { NAME_SEPARATOR_ERROR, nameHasSeparator } from '@/utils/itemTransfer';
+import { createId } from '@/utils/ids';
 
 const props = defineProps<{ 
     title: string;
@@ -147,7 +148,7 @@ const hasDuplicateChildName = (name: string): boolean => {
 const deepCopyChildren = (children: ShoppingListItem[]): ShoppingListItem[] => {
     return children.map(child => {
         const copy: ShoppingListItem = {
-            id: crypto.randomUUID(),
+            id: createId(),
             name: child.name,
             note: child.note,
             checked: child.checked,
@@ -274,7 +275,7 @@ const addChild = async () => {
     // Insert at the beginning so the new sub-item appears at the top of the list.
     // The id is set here so rendering the list does not have to add one and save again.
     localChildren.value.unshift({
-        id: crypto.randomUUID(),
+        id: createId(),
         name,
         note: '',
         checked: false,
