@@ -8,6 +8,8 @@ This document describes **implemented** behavior: what the app does today, as re
 
 - **Stack:** Ionic Vue (Vue 3), Vue Router, Capacitor (native filesystem and app lifecycle).
 - **Persistence:** Lists and settings are stored as JSON files under Capacitor’s app **Data** directory using UTF-16 encoding (`itemslist.json`, `onetimeitems.json`, `settings.json`, `shoppinghistory.json`).
+  - **Saving:** Writes of one file run one at a time; if several saves arrive while one is running, only the newest state is written next. Each save writes `<file>.tmp` and then renames it over the file.
+  - **Loading:** A complete `<file>.tmp` (a save that was not renamed into place) is read before the file. If the file is damaged, its raw text is kept as `<file>.damaged-<timestamp>`, and the complete JSON document at its start is used when there is one; otherwise the list starts empty.
 - **Identity:** Tree items receive a `crypto.randomUUID()` when missing, so nested structures remain addressable after load.
 - **App icon:** One overlapping orange and apple outline mark (thick stroke, charcoal stem on a light gray field) for launcher, splash, recents, and favicon. Source file is `src/assets/logo-light.png`; `npm run icons` writes the Android mipmaps and splash images.
 

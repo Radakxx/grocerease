@@ -1,5 +1,5 @@
 import { ref, onMounted } from 'vue';
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { readJsonFile, writeJsonFile } from '@/utils/storage';
 import type { ShoppingListItem, OneTimeItem } from '@/composables/items';
 
 const HISTORY_FILENAME = 'shoppinghistory.json';
@@ -61,32 +61,13 @@ function extractOneTimeSnapshot(item: OneTimeItem): OneTimeItemSnapshot | null {
 }
 
 async function saveHistoryToStorage(): Promise<void> {
-  await Filesystem.writeFile({
-    path: HISTORY_FILENAME,
-    data: JSON.stringify(historyItems.value),
-    directory: Directory.Data,
-    encoding: Encoding.UTF16,
-  });
+  await writeJsonFile(HISTORY_FILENAME, historyItems.value);
 }
 
 export async function loadHistory(): Promise<void> {
-  try {
-    const readFile = await Filesystem.readFile({
-      path: HISTORY_FILENAME,
-      directory: Directory.Data,
-      encoding: Encoding.UTF16,
-    });
-
-    const parsed = JSON.parse(readFile.data.toString());
-    if (Array.isArray(parsed)) {
-      historyItems.value = parsed as HistoryEntry[];
-    } else {
-      historyItems.value = [];
-    }
-  } catch {
-    // File may not exist yet
-    historyItems.value = [];
-  }
+  const parsed = await readJsonFile(HISTORY_FILENAME);
+  // A missing file, or one that does not hold a list, starts history empty.
+  historyItems.value = Array.isArray(parsed) ? (parsed as HistoryEntry[]) : [];
 }
 
 function upsertEntry(entry: HistoryEntry): void {

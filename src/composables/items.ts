@@ -1,5 +1,5 @@
 import { ref, onMounted, watch } from "vue";
-import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
+import { readJsonFile, writeJsonFile } from "@/utils/storage";
 
 const FILENAME = "itemslist.json";
 const ONETIME_FILENAME = "onetimeitems.json";
@@ -252,15 +252,10 @@ const loadSaved = async () => {
 
 const loadOneTimeSaved = async () => {
   try {
-    const readFile = await Filesystem.readFile({
-      path: ONETIME_FILENAME,
-      directory: Directory.Data,
-      encoding: Encoding.UTF16,
-    });
-    const list = JSON.parse(readFile.data.toString()) as OneTimeItem[];
+    const list = await readJsonFile(ONETIME_FILENAME);
     if (Array.isArray(list)) {
-      ensureOneTimeItemIds(list);
-      oneTimeItems.value = list;
+      ensureOneTimeItemIds(list as OneTimeItem[]);
+      oneTimeItems.value = list as OneTimeItem[];
     }
   } catch {
     // File may not exist yet; leave oneTimeItems empty
@@ -268,12 +263,7 @@ const loadOneTimeSaved = async () => {
 };
 
 const saveOneTimeToStorage = async () => {
-  await Filesystem.writeFile({
-    path: ONETIME_FILENAME,
-    data: JSON.stringify(oneTimeItems.value),
-    directory: Directory.Data,
-    encoding: Encoding.UTF16,
-  });
+  await writeJsonFile(ONETIME_FILENAME, oneTimeItems.value);
 };
 
 /** Add a one-time item and persist immediately so it survives reload. */
@@ -302,34 +292,15 @@ const saveList = async (
   list: Array<ShoppingListItem>,
   fileName: string
 ): Promise<void> => {
-  const savedFile = await Filesystem.writeFile({
-    path: fileName,
-    data: JSON.stringify(list),
-    directory: Directory.Data,
-    encoding: Encoding.UTF16,
-  });
-  console.log("Saved file: ", savedFile);
+  await writeJsonFile(fileName, list);
 };
 
+/** Returns null when the file is missing or does not hold a list. */
 const readList = async (
   fileName: string
 ): Promise<Array<ShoppingListItem> | null> => {
-  try {
-    const readFile = await Filesystem.readFile({
-      path: fileName,
-      directory: Directory.Data,
-      encoding: Encoding.UTF16,
-    });
-
-    // Parse the JSON data from the file
-    const list = JSON.parse(
-      readFile.data.toString()
-    ) as Array<ShoppingListItem>;
-    return list;
-  } catch (error) {
-    console.error("Error reading file:", error);
-    return null;
-  }
+  const list = await readJsonFile(fileName);
+  return Array.isArray(list) ? (list as Array<ShoppingListItem>) : null;
 };
 
 
