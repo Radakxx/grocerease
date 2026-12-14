@@ -48,12 +48,12 @@ import { useItemsTabSearch } from '@/composables/itemsTabSearch';
 import { buildItemsSearchFilteredView } from '@/composables/itemsSearchFilter';
 import { moveItemWithinSiblings } from '@/utils/shoppingList';
 import { buildParentOptions, mergeEditedChildren } from '@/utils/itemEdit';
+import { createId } from '@/utils/ids';
 
 const { 
   addItem, 
   deleteItem, 
   items, 
-  ensureItemIds,
   checkAllDescendants,
   uncheckAllDescendants,
   findItemInTree,
@@ -288,12 +288,12 @@ const handleItemConfirmed = async (name: string, parent: ShoppingListItem | null
       if (!proceed) return;
     }
     const newItem: ShoppingListItem = { 
+      id: createId(),
       name, 
       note: '', 
       checked: false,
       children: children
     };
-    ensureItemIds([newItem]);
     
     // Sort children if alphabetical sorting is enabled before adding
     if (alphabeticalSortEnabled.value && newItem.children && newItem.children.length > 0) {
@@ -382,14 +382,19 @@ const handleItemReorder = (event: { item: ShoppingListItem; fromIndex: number; t
   z-index: 1;
 }
 
-ion-checkbox {
+/* The Items tab and its edit modal share one checkbox look. The modal is not
+   rendered inside .items-page, so it is named separately. This block is not
+   scoped, so other checkboxes in the app are deliberately left out. */
+.items-page ion-checkbox,
+.edit-item-modal ion-checkbox {
   --size: 32px;
   --checkbox-background-checked: #87d361;
   flex-shrink: 0;
   margin-inline-end: 16px;
 }
 
-ion-checkbox::part(container) {
+.items-page ion-checkbox::part(container),
+.edit-item-modal ion-checkbox::part(container) {
   border-radius: 6px;
   border: 2px solid #87d361;
 }

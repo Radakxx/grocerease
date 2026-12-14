@@ -24,11 +24,11 @@ export function mergeEditedChildren(
 ): ShoppingListItem[] {
   const liveById = new Map<string, ShoppingListItem>();
   for (const item of live ?? []) {
-    if (item.id) liveById.set(item.id, item);
+    liveById.set(item.id, item);
   }
 
   return edited.map((copy) => {
-    const original = copy.id ? liveById.get(copy.id) : undefined;
+    const original = liveById.get(copy.id);
     if (!original) return copy;
     original.name = copy.name;
     original.note = copy.note;
@@ -56,7 +56,7 @@ export function buildParentOptions(
 ): ParentOption[] {
   const options: ParentOption[] = [];
   const isExcluded = (item: ShoppingListItem) =>
-    exclude !== null && (item === exclude || (item.id != null && item.id === exclude.id));
+    exclude !== null && (item === exclude || item.id === exclude.id);
 
   const walk = (list: ShoppingListItem[], path: string[]) => {
     for (const item of list) {
@@ -74,6 +74,5 @@ export function buildParentOptions(
 /** ion-select compares option values with this, so a reloaded object still matches. */
 export function sameItem(a: ShoppingListItem | null, b: ShoppingListItem | null): boolean {
   if (a === null || b === null) return a === b;
-  if (a.id != null && b.id != null) return a.id === b.id;
-  return a === b;
+  return a.id === b.id;
 }

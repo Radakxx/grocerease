@@ -65,8 +65,9 @@ describe('history', () => {
   });
 
   it('does not store an item that has no id', async () => {
-    await addToHistoryFromRegular({ name: 'Milk', note: '', checked: true });
-    await addToHistoryFromOneTime({ name: 'Eggs', note: '', checked: false });
+    // Types require an id; this guards against data that somehow lacks one.
+    await addToHistoryFromRegular({ name: 'Milk', note: '', checked: true } as ShoppingListItem);
+    await addToHistoryFromOneTime({ name: 'Eggs', note: '', checked: false } as OneTimeItem);
 
     expect(historyItems.value).toEqual([]);
     expect(Filesystem.writeFile).not.toHaveBeenCalled();

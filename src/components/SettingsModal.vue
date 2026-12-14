@@ -52,7 +52,6 @@
                         />
                     </ion-label>
                 </ion-list-header>
-                <!-- Disabled until history feature is implemented; re-enable when ready -->
                 <ion-item>
                     <ion-label>Enable history</ion-label>
                     <ion-toggle 
@@ -117,7 +116,7 @@
                     <ion-label class="ion-text-wrap">
                         <p>Grocerease helps you manage your shopping list efficiently.</p>
                         <p style="margin-top: 8px; font-size: 0.9em; color: var(--ion-color-medium);">
-                            © 2026 Grocerease. All rights reserved.
+                            © 2026 Grocerease contributors. Licensed under GPL-3.0.
                         </p>
                     </ion-label>
                 </ion-item>

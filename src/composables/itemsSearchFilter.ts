@@ -24,9 +24,7 @@ export function buildItemsSearchFilteredView(
       const childOut = source.length > 0 ? walk(source) : [];
       if (nameMatch || childOut.length > 0) {
         out.push(item);
-        if (item.id != null) {
-          childMap.set(item.id, childOut);
-        }
+        childMap.set(item.id, childOut);
       }
     }
     return out;

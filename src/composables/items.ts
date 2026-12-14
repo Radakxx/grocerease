@@ -9,21 +9,13 @@ const ONETIME_FILENAME = "onetimeitems.json";
 const items = ref<ShoppingListItem[]>([]);
 
 export interface OneTimeItem {
-  id?: string;
+  id: string;
   name: string;
   note: string;
   checked: boolean;
 }
 
 const oneTimeItems = ref<OneTimeItem[]>([]);
-
-/** Ensures every item in the tree has an id; assigns UUID where missing. */
-function ensureItemIds(list: ShoppingListItem[]): void {
-  for (const item of list) {
-    if (item.id == null) item.id = createId();
-    if (item.children?.length) ensureItemIds(item.children);
-  }
-}
 
 /**
  * Recursively sorts items alphabetically by name (case-insensitive) at each level
@@ -83,28 +75,6 @@ const addItem = async (
   }
 };
 
-
-// Get all items that can be parents (all items in the tree, excluding a specific item and its descendants)
-const getPossibleParents = (excludeItem: ShoppingListItem | null = null): ShoppingListItem[] => {
-  const possibleParents: ShoppingListItem[] = [];
-  
-  const collectItems = (itemList: ShoppingListItem[]) => {
-    for (const item of itemList) {
-      // Skip the item being excluded and its descendants
-      if (excludeItem && (item === excludeItem || isDescendant(item, excludeItem))) {
-        continue;
-      }
-      possibleParents.push(item);
-      if (item.children) {
-        collectItems(item.children);
-      }
-    }
-  };
-  
-  collectItems(items.value);
-  return possibleParents;
-};
-
 /**
  * Returns true if an item with the same name (case-insensitive) already exists at the given level.
  * Only checks siblings (same parent); does not check children or parents.
@@ -123,28 +93,6 @@ function hasDuplicateNameAtLevel(
     (s) => s !== excludeItem && s.name.trim().toLowerCase() === normalizedName
   );
 }
-
-// Recursive helper to get all descendants of an item
-const getAllDescendants = (item: ShoppingListItem): ShoppingListItem[] => {
-  const descendants: ShoppingListItem[] = [];
-  if (item.children) {
-    for (const child of item.children) {
-      descendants.push(child);
-      descendants.push(...getAllDescendants(child));
-    }
-  }
-  return descendants;
-};
-
-// Check if an item is a descendant of another item (for circular reference prevention)
-const isDescendant = (item: ShoppingListItem, potentialParent: ShoppingListItem): boolean => {
-  if (!potentialParent.children) return false;
-  for (const child of potentialParent.children) {
-    if (child === item) return true;
-    if (isDescendant(item, child)) return true;
-  }
-  return false;
-};
 
 // Recursively check all descendants of an item
 const checkAllDescendants = (item: ShoppingListItem) => {
@@ -191,25 +139,10 @@ const findItemInTree = (
   return null;
 };
 
+/** Removes the item from its parent (or the root list); its sub-items go with it. */
 const deleteItem = async (
   item: ShoppingListItem
 ) => {
-  // Recursively delete all descendants first
-  if (item.children) {
-    const descendants = getAllDescendants(item);
-    for (const descendant of descendants) {
-      const found = findItemInTree(items.value, descendant);
-      if (found && !found.parent) {
-        // Remove from root items
-        const rootIndex = items.value.indexOf(descendant);
-        if (rootIndex !== -1) {
-          items.value.splice(rootIndex, 1);
-        }
-      }
-    }
-  }
-  
-  // Find and remove the item itself
   const found = findItemInTree(items.value, item);
   if (found) {
     if (found.parent) {
@@ -338,12 +271,8 @@ export const useItemsList = () => {
     oneTimeItems,
     addOneTimeItem,
     removeOneTimeItem,
-    ensureItemIds,
-    getAllDescendants,
     checkAllDescendants,
     uncheckAllDescendants,
-    isDescendant,
-    getPossibleParents,
     findItemInTree,
     sortItemsAlphabetically,
     findAlphabeticalInsertIndex,
@@ -351,8 +280,9 @@ export const useItemsList = () => {
   };
 };
 
+/** Every create path and every load assigns an id, so it is always present. */
 export interface ShoppingListItem {
-  id?: string;
+  id: string;
   name: string;
   note: string;
   checked: boolean;
