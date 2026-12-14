@@ -118,29 +118,34 @@ export function expandItemAndDescendants(item: ShoppingListItem): void {
   }
 }
 
+/** Every checked item, with the items above it from the root down. */
 function collectCheckedItems(
   itemList: ShoppingListItem[],
-  checkedSet: Set<ShoppingListItem>,
+  ancestors: ShoppingListItem[],
+  checked: Map<ShoppingListItem, ShoppingListItem[]>,
 ): void {
   for (const item of itemList) {
-    if (item.checked) checkedSet.add(item);
-    if (item.children) collectCheckedItems(item.children, checkedSet);
+    if (item.checked) checked.set(item, ancestors);
+    if (item.children) collectCheckedItems(item.children, [...ancestors, item], checked);
   }
 }
 
-/** Expand items that just became checked, and return the set that is checked now. */
+/**
+ * Expand items that just became checked, together with their descendants and the
+ * rows above them, so the new line is visible. Returns the set that is checked now.
+ */
 export function expandNewlyChecked(
   items: ShoppingListItem[],
   previouslyChecked: Set<ShoppingListItem>,
 ): Set<ShoppingListItem> {
-  const currentlyChecked = new Set<ShoppingListItem>();
-  collectCheckedItems(items, currentlyChecked);
-  for (const item of currentlyChecked) {
-    if (!previouslyChecked.has(item)) {
-      expandItemAndDescendants(item);
-    }
+  const currentlyChecked = new Map<ShoppingListItem, ShoppingListItem[]>();
+  collectCheckedItems(items, [], currentlyChecked);
+  for (const [item, ancestors] of currentlyChecked) {
+    if (previouslyChecked.has(item)) continue;
+    expandItemAndDescendants(item);
+    for (const ancestor of ancestors) ancestor.expandedShoppingList = true;
   }
-  return currentlyChecked;
+  return new Set(currentlyChecked.keys());
 }
 
 export function hasCheckedDescendants(item: ShoppingListItem): boolean {

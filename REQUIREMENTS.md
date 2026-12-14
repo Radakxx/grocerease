@@ -92,7 +92,8 @@ Three **mutually exclusive** modes:
 ### Expansion on the Shopping list
 
 - Uses `expandedShoppingList` (separate from Items-tab expansion).
-- When an item **becomes checked** (from the Items tab or elsewhere), the app **expands that node and all descendants** on the Shopping list so the new selection is visible.
+- When an item **becomes checked** (from the Items tab or elsewhere), the app **expands that node, all its descendants, and every row above it** (including header rows) on the Shopping list so the new selection is visible.
+- At startup every checked item counts as newly checked, so checked rows and the header rows above them open on each launch. Header rows with nothing checked under them keep their saved state.
 
 ### Empty state
 

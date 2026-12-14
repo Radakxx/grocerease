@@ -189,7 +189,7 @@ describe('shopping list rules', () => {
     });
   });
 
-  it('expands a newly checked item and its descendants on the shopping list only', () => {
+  it('expands a newly checked item, its descendants and the rows above it, on the shopping list only', () => {
     const cheddar = item('cheddar', 'Cheddar');
     const cheese = item('cheese', 'Cheese', { checked: true, children: [cheddar] });
     const yogurt = item('yogurt', 'Yogurt', { checked: true, expandedShoppingList: false });
@@ -204,7 +204,25 @@ describe('shopping list rules', () => {
     expect(cheddar.expandedShoppingList).toBe(true);
     expect(yogurt.expandedShoppingList).toBe(false);
     expect(dairy.expanded).toBe(true);
-    expect(dairy.expandedShoppingList).toBeUndefined();
+    expect(dairy.expandedShoppingList).toBe(true);
+  });
+
+  it('opens a closed header when an item under it is checked, and leaves other headers alone', () => {
+    const skim = item('skim', 'Skim');
+    const milk = item('milk', 'Milk', { children: [skim] });
+    const dairy = item('dairy', 'Dairy', { children: [milk], expandedShoppingList: false });
+    const apples = item('apples', 'Apples', { checked: true });
+    const fruit = item('fruit', 'Fruit', { children: [apples], expandedShoppingList: false });
+    const previously = expandNewlyChecked([dairy, fruit], new Set());
+    fruit.expandedShoppingList = false;
+
+    skim.checked = true;
+    expandNewlyChecked([dairy, fruit], previously);
+
+    expect(dairy.expandedShoppingList).toBe(true);
+    expect(milk.expandedShoppingList).toBe(true);
+    expect(skim.expandedShoppingList).toBe(true);
+    expect(fruit.expandedShoppingList).toBe(false);
   });
 
   it('formats the share text with one-time lines first and indented checked items', () => {
