@@ -14,6 +14,7 @@ jest.mock('@capacitor/filesystem', () => ({
   Filesystem: {
     readFile: jest.fn(),
     writeFile: jest.fn().mockResolvedValue({ uri: 'memory' }),
+    rename: jest.fn().mockResolvedValue(undefined),
   },
   Directory: { Data: 'DATA' },
   Encoding: { UTF16: 'utf16' },
@@ -78,10 +79,16 @@ describe('history', () => {
 
     expect(historyItems.value).toEqual([]);
     expect(Filesystem.writeFile).toHaveBeenLastCalledWith({
-      path: 'shoppinghistory.json',
+      path: 'shoppinghistory.json.tmp',
       data: '[]',
       directory: Directory.Data,
       encoding: Encoding.UTF16,
+    });
+    expect(Filesystem.rename).toHaveBeenLastCalledWith({
+      from: 'shoppinghistory.json.tmp',
+      to: 'shoppinghistory.json',
+      directory: Directory.Data,
+      toDirectory: Directory.Data,
     });
   });
 
@@ -93,7 +100,12 @@ describe('history', () => {
       itemSnapshot: { id: 'milk', name: 'Milk', note: '', checked: true },
       completedAt: 1,
     }];
-    jest.mocked(Filesystem.readFile).mockResolvedValue({ data: JSON.stringify(stored) });
+    // Only the history file itself exists; there is no temp file left over.
+    const onlyHistoryFile = (data: string) => async ({ path }: { path: string }) => {
+      if (path === 'shoppinghistory.json') return { data };
+      throw new Error('missing');
+    };
+    jest.mocked(Filesystem.readFile).mockImplementation(onlyHistoryFile(JSON.stringify(stored)));
 
     await loadHistory();
 
@@ -104,7 +116,7 @@ describe('history', () => {
     });
     expect(historyItems.value).toEqual(stored);
 
-    jest.mocked(Filesystem.readFile).mockResolvedValue({ data: JSON.stringify({ items: [] }) });
+    jest.mocked(Filesystem.readFile).mockImplementation(onlyHistoryFile(JSON.stringify({ items: [] })));
     await loadHistory();
     expect(historyItems.value).toEqual([]);
 

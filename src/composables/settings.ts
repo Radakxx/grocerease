@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue';
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { readJsonFile, writeJsonFile } from '@/utils/storage';
 import { flushHistory } from '@/composables/history';
 
 const SETTINGS_FILENAME = "settings.json";
@@ -28,41 +28,30 @@ const creationOrderSortEnabled = computed(() => {
 });
 
 const loadSettings = async () => {
-    try {
-        const readFile = await Filesystem.readFile({
-            path: SETTINGS_FILENAME,
-            directory: Directory.Data,
-            encoding: Encoding.UTF16,
-        });
-        const settings = JSON.parse(readFile.data.toString()) as Settings;
-        if (settings.customSortEnabled !== undefined) {
-            customSortEnabled.value = settings.customSortEnabled;
-        }
-        if (settings.alphabeticalSortEnabled !== undefined) {
-            alphabeticalSortEnabled.value = settings.alphabeticalSortEnabled;
-        }
-        if (settings.historyEnabled !== undefined) {
-            historyEnabled.value = settings.historyEnabled;
-        }
-        if (typeof settings.wrapNameAndNote === 'boolean') {
-            wrapNameAndNote.value = settings.wrapNameAndNote;
-        }
-    } catch {
-        // File doesn't exist yet; use defaults
+    const stored = await readJsonFile(SETTINGS_FILENAME);
+    // A missing or unreadable file keeps the defaults.
+    if (!stored || typeof stored !== 'object') return;
+    const settings = stored as Partial<Settings>;
+    if (settings.customSortEnabled !== undefined) {
+        customSortEnabled.value = settings.customSortEnabled;
+    }
+    if (settings.alphabeticalSortEnabled !== undefined) {
+        alphabeticalSortEnabled.value = settings.alphabeticalSortEnabled;
+    }
+    if (settings.historyEnabled !== undefined) {
+        historyEnabled.value = settings.historyEnabled;
+    }
+    if (typeof settings.wrapNameAndNote === 'boolean') {
+        wrapNameAndNote.value = settings.wrapNameAndNote;
     }
 };
 
 const saveSettings = async () => {
-    await Filesystem.writeFile({
-        path: SETTINGS_FILENAME,
-        data: JSON.stringify({
-            customSortEnabled: customSortEnabled.value,
-            alphabeticalSortEnabled: alphabeticalSortEnabled.value,
-            historyEnabled: historyEnabled.value,
-            wrapNameAndNote: wrapNameAndNote.value,
-        }),
-        directory: Directory.Data,
-        encoding: Encoding.UTF16,
+    await writeJsonFile(SETTINGS_FILENAME, {
+        customSortEnabled: customSortEnabled.value,
+        alphabeticalSortEnabled: alphabeticalSortEnabled.value,
+        historyEnabled: historyEnabled.value,
+        wrapNameAndNote: wrapNameAndNote.value,
     });
 };
 

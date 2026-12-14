@@ -7,6 +7,7 @@ jest.mock('@capacitor/filesystem', () => ({
   Filesystem: {
     readFile: jest.fn(),
     writeFile: jest.fn().mockResolvedValue({ uri: 'memory' }),
+    rename: jest.fn().mockResolvedValue(undefined),
   },
   Directory: { Data: 'DATA' },
   Encoding: { UTF16: 'utf16' },
@@ -72,8 +73,11 @@ describe('settings', () => {
     handleCustomSortingChange(true);
     handleHistoryChange(true);
     handleWrapNameAndNoteChange(true);
-    jest.mocked(Filesystem.readFile).mockResolvedValue({
-      data: JSON.stringify({ alphabeticalSortEnabled: true, wrapNameAndNote: 'yes' }),
+    jest.mocked(Filesystem.readFile).mockImplementation(async ({ path }) => {
+      if (path === 'settings.json') {
+        return { data: JSON.stringify({ alphabeticalSortEnabled: true, wrapNameAndNote: 'yes' }) };
+      }
+      throw new Error('missing');
     });
 
     await loadSettings();
@@ -124,7 +128,7 @@ describe('settings', () => {
 
     expect(historyItems.value).toEqual([]);
     expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({
-      path: 'shoppinghistory.json',
+      path: 'shoppinghistory.json.tmp',
       data: '[]',
       directory: Directory.Data,
       encoding: Encoding.UTF16,

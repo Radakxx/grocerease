@@ -18,6 +18,7 @@ jest.mock('@capacitor/filesystem', () => ({
   Filesystem: {
     readFile: jest.fn(),
     writeFile: jest.fn().mockResolvedValue({ uri: 'memory' }),
+    rename: jest.fn().mockResolvedValue(undefined),
   },
   Directory: { Data: 'DATA' },
   Encoding: { UTF16: 'utf16' },
