@@ -41,7 +41,7 @@ import {
   IonList,
   alertController,
 } from '@ionic/vue';
-import { ref, onMounted, onUnmounted, computed, watch, inject } from 'vue';
+import { ref, onMounted, onUnmounted, computed, inject } from 'vue';
 import { useItemsList, type ShoppingListItem } from '@/composables/items';
 import { useSettings } from '@/composables/settings';
 import { useItemsTabSearch } from '@/composables/itemsTabSearch';
@@ -70,7 +70,6 @@ const { searchQuery } = useItemsTabSearch();
 const itemsSearchActive = computed(() => searchQuery.value.trim().length > 0);
 
 const itemsDisplay = computed(() => {
-  ensureItemIds(items.value);
   if (!itemsSearchActive.value) {
     return {
       roots: items.value,
@@ -79,13 +78,6 @@ const itemsDisplay = computed(() => {
   }
   const { roots, childMap } = buildItemsSearchFilteredView(items.value, searchQuery.value);
   return { roots, childMap };
-});
-
-// Watch alphabeticalSortEnabled to sort all items when enabled
-watch(alphabeticalSortEnabled, (enabled) => {
-  if (enabled) {
-    sortItemsAlphabetically(items.value);
-  }
 });
 
 const registerAddHandler = inject<(path: string, fn: (() => void) | null) => void>('registerAddHandler')!;
@@ -125,11 +117,6 @@ const toggleExpand = (item: ShoppingListItem) => {
 
 onMounted(() => {
   ionListRef.value.$el.closeSlidingItems(); // Close sliding items when the component is mounted
-  
-  // Sort items if alphabetical sorting is enabled (in case settings were loaded before items)
-  if (alphabeticalSortEnabled.value) {
-    sortItemsAlphabetically(items.value);
-  }
 });
 
 

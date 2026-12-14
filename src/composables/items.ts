@@ -1,5 +1,7 @@
-import { ref, onMounted, watch } from "vue";
-import { readJsonFile, writeJsonFile } from "@/utils/storage";
+import { ref, watch } from "vue";
+import { scheduleJsonWrite, readJsonFile, type ReadResult } from "@/utils/storage";
+import { createId } from "@/utils/ids";
+import { useSettings } from "@/composables/settings";
 
 const FILENAME = "itemslist.json";
 const ONETIME_FILENAME = "onetimeitems.json";
@@ -18,14 +20,8 @@ const oneTimeItems = ref<OneTimeItem[]>([]);
 /** Ensures every item in the tree has an id; assigns UUID where missing. */
 function ensureItemIds(list: ShoppingListItem[]): void {
   for (const item of list) {
-    if (item.id == null) item.id = crypto.randomUUID();
+    if (item.id == null) item.id = createId();
     if (item.children?.length) ensureItemIds(item.children);
-  }
-}
-
-function ensureOneTimeItemIds(list: OneTimeItem[]): void {
-  for (const item of list) {
-    if (item.id == null) item.id = crypto.randomUUID();
   }
 }
 
@@ -234,88 +230,107 @@ const deleteItem = async (
   }
 };
 
-const loadSaved = async () => {
-  try {
-    const itemList = await readList(FILENAME);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-    if (itemList !== null) {
-      ensureItemIds(itemList);
-      items.value = itemList;
-      console.log("Loaded items:", items.value);
+/** A list of item nodes, each with a string name; children, when present, follow the same rule. */
+export function isItemTree(value: unknown): value is ShoppingListItem[] {
+  return Array.isArray(value) && value.every((node) =>
+    isRecord(node)
+    && typeof node.name === 'string'
+    && (node.children === undefined || node.children === null || isItemTree(node.children)));
+}
+
+export function isOneTimeList(value: unknown): value is OneTimeItem[] {
+  return Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.name === 'string');
+}
+
+/** Fill in fields an older or hand-edited file may lack, and give every node an id. */
+function normalizeItemTree(list: ShoppingListItem[]): void {
+  for (const item of list) {
+    if (item.id == null) item.id = createId();
+    if (typeof item.note !== 'string') item.note = '';
+    item.checked = item.checked === true;
+    if (item.children == null) {
+      delete item.children;
     } else {
-      console.log("Error loading items from file.");
+      normalizeItemTree(item.children);
     }
-  } catch (error) {
-    console.error("Error in loadSaved:", error);
   }
-};
+}
 
-const loadOneTimeSaved = async () => {
-  try {
-    const list = await readJsonFile(ONETIME_FILENAME);
-    if (Array.isArray(list)) {
-      ensureOneTimeItemIds(list as OneTimeItem[]);
-      oneTimeItems.value = list as OneTimeItem[];
-    }
-  } catch {
-    // File may not exist yet; leave oneTimeItems empty
+function normalizeOneTimeList(list: OneTimeItem[]): void {
+  for (const item of list) {
+    if (item.id == null) item.id = createId();
+    if (typeof item.note !== 'string') item.note = '';
+    item.checked = item.checked === true;
   }
-};
+}
 
-const saveOneTimeToStorage = async () => {
-  await writeJsonFile(ONETIME_FILENAME, oneTimeItems.value);
-};
+/** Saves wait until the files have been read, so an empty startup list is never written over them. */
+let listsLoaded = false;
 
-/** Add a one-time item and persist immediately so it survives reload. */
+export type LoadStatus = ReadResult<unknown>['status'];
+
+/**
+ * Reads both lists once, at startup. A file that is missing leaves its list empty;
+ * one that cannot be used leaves the list as it is (its raw text is kept as a backup).
+ */
+export async function loadItemLists(): Promise<LoadStatus[]> {
+  const [catalog, oneTime] = await Promise.all([
+    readJsonFile(FILENAME, isItemTree),
+    readJsonFile(ONETIME_FILENAME, isOneTimeList),
+  ]);
+
+  if (catalog.status === 'ok' || catalog.status === 'recovered') {
+    normalizeItemTree(catalog.value);
+    if (alphabeticalSortEnabled.value) sortItemsAlphabetically(catalog.value);
+    items.value = catalog.value;
+  }
+  if (oneTime.status === 'ok' || oneTime.status === 'recovered') {
+    normalizeOneTimeList(oneTime.value);
+    oneTimeItems.value = oneTime.value;
+  }
+  listsLoaded = true;
+  return [catalog.status, oneTime.status];
+}
+
+/** Add a one-time item. The list watcher saves it. */
 const addOneTimeItem = async (name: string, note: string) => {
   const item: OneTimeItem = {
-    id: crypto.randomUUID(),
+    id: createId(),
     name,
     note,
     checked: false,
   };
   oneTimeItems.value.push(item);
-  await saveOneTimeToStorage();
 };
 
-/** Remove a one-time item by id and persist immediately. Does nothing if it is already gone. */
+/** Remove a one-time item by id. Does nothing if it is already gone. The list watcher saves it. */
 const removeOneTimeItem = async (id: string) => {
   const index = oneTimeItems.value.findIndex((item) => item.id === id);
   if (index === -1) return;
   oneTimeItems.value.splice(index, 1);
-  await saveOneTimeToStorage();
 };
 
-const saveListToStorage = async () => {
-  await saveList(items.value, FILENAME);
-};
+// Every change to either list is saved once edits pause for 300 ms.
+// Pending saves are flushed when the app goes to the background (see App.vue).
+watch(items, () => {
+  if (listsLoaded) scheduleJsonWrite(FILENAME, () => items.value);
+}, { deep: true });
+watch(oneTimeItems, () => {
+  if (listsLoaded) scheduleJsonWrite(ONETIME_FILENAME, () => oneTimeItems.value);
+}, { deep: true });
 
-const saveList = async (
-  list: Array<ShoppingListItem>,
-  fileName: string
-): Promise<void> => {
-  await writeJsonFile(fileName, list);
-};
-
-/** Returns null when the file is missing or does not hold a list. */
-const readList = async (
-  fileName: string
-): Promise<Array<ShoppingListItem> | null> => {
-  const list = await readJsonFile(fileName);
-  return Array.isArray(list) ? (list as Array<ShoppingListItem>) : null;
-};
-
-
-// Watch for changes in the 'items' property and save the list when it changes
-watch(items, saveListToStorage, { deep: true });
-watch(oneTimeItems, saveOneTimeToStorage, { deep: true });
+// Alphabetical order applies to the whole tree as soon as it is turned on,
+// whichever tab is showing. loadItemLists sorts again after reading the file.
+const { alphabeticalSortEnabled } = useSettings();
+watch(alphabeticalSortEnabled, (enabled) => {
+  if (enabled) sortItemsAlphabetically(items.value);
+});
 
 export const useItemsList = () => {
-  onMounted(async () => {
-    await loadSaved();
-    await loadOneTimeSaved();
-  });
-
   return {
     addItem,
     deleteItem,

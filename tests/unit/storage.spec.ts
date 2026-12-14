@@ -1,5 +1,5 @@
 import { Filesystem } from '@capacitor/filesystem';
-import { parseLeadingJson, readJsonFile, writeJsonFile } from '@/utils/storage';
+import { flushWrites, onWriteError, parseLeadingJson, readJsonFile, scheduleJsonWrite, writeJsonFile } from '@/utils/storage';
 
 jest.mock('@capacitor/filesystem', () => ({
   Filesystem: {
@@ -113,11 +113,13 @@ describe('writeJsonFile', () => {
 });
 
 describe('readJsonFile', () => {
-  it('returns undefined for a missing file and the value for a valid one', async () => {
-    await expect(readJsonFile('itemslist.json')).resolves.toBeUndefined();
+  const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+  it('reports a missing file, and returns a valid one as it is', async () => {
+    await expect(readJsonFile('itemslist.json')).resolves.toEqual({ status: 'missing' });
 
     disk.set('itemslist.json', '[{"name":"Milk"}]');
-    await expect(readJsonFile('itemslist.json')).resolves.toEqual([{ name: 'Milk' }]);
+    await expect(readJsonFile('itemslist.json')).resolves.toEqual({ status: 'ok', value: [{ name: 'Milk' }] });
     expect(Filesystem.writeFile).not.toHaveBeenCalled();
   });
 
@@ -126,9 +128,10 @@ describe('readJsonFile', () => {
     const damaged = '[{"name":"Fruits","children":[{"name":"Kiwi"}]}]expanded":true,"expandedShoppingList":true}]';
     disk.set('itemslist.json', damaged);
 
-    await expect(readJsonFile('itemslist.json')).resolves.toEqual([
-      { name: 'Fruits', children: [{ name: 'Kiwi' }] },
-    ]);
+    await expect(readJsonFile('itemslist.json', isList)).resolves.toEqual({
+      status: 'recovered',
+      value: [{ name: 'Fruits', children: [{ name: 'Kiwi' }] }],
+    });
 
     const backups = [...disk.keys()].filter((path) => path.startsWith('itemslist.json.damaged-'));
     expect(backups).toHaveLength(1);
@@ -137,25 +140,74 @@ describe('readJsonFile', () => {
 
   it('prefers a complete temp file left by an interrupted replace', async () => {
     disk.set('itemslist.json.tmp', '["newer"]');
-    await expect(readJsonFile('itemslist.json')).resolves.toEqual(['newer']);
+    await expect(readJsonFile('itemslist.json')).resolves.toEqual({ status: 'ok', value: ['newer'] });
 
     disk.set('itemslist.json', '["older"]');
-    await expect(readJsonFile('itemslist.json')).resolves.toEqual(['newer']);
+    await expect(readJsonFile('itemslist.json')).resolves.toEqual({ status: 'ok', value: ['newer'] });
   });
 
   it('ignores a temp file cut off mid-write', async () => {
     disk.set('itemslist.json', '["saved"]');
     disk.set('itemslist.json.tmp', '["sav');
 
-    await expect(readJsonFile('itemslist.json')).resolves.toEqual(['saved']);
+    await expect(readJsonFile('itemslist.json')).resolves.toEqual({ status: 'ok', value: ['saved'] });
   });
 
-  it('returns undefined for a file with no complete document, and keeps it as a backup', async () => {
+  it('reports a file with no complete document as unreadable, and keeps it as a backup', async () => {
     disk.set('onetimeitems.json', '[{"name":"Eg');
 
-    await expect(readJsonFile('onetimeitems.json')).resolves.toBeUndefined();
+    await expect(readJsonFile('onetimeitems.json')).resolves.toEqual({ status: 'unreadable' });
     expect([...disk.keys()].some((path) => path.startsWith('onetimeitems.json.damaged-'))).toBe(true);
     expect(disk.get('onetimeitems.json')).toBe('[{"name":"Eg');
+  });
+
+  it('reports valid JSON of the wrong shape as unreadable, and keeps it as a backup', async () => {
+    disk.set('shoppinghistory.json', '{"items":[]}');
+
+    await expect(readJsonFile('shoppinghistory.json', isList)).resolves.toEqual({ status: 'unreadable' });
+    expect([...disk.keys()].some((path) => path.startsWith('shoppinghistory.json.damaged-'))).toBe(true);
+  });
+});
+
+describe('scheduleJsonWrite and flushWrites', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('writes the latest state once edits pause', async () => {
+    const list = ['a'];
+    scheduleJsonWrite('itemslist.json', () => list);
+    list.push('b');
+    scheduleJsonWrite('itemslist.json', () => list);
+    jest.advanceTimersByTime(299);
+    expect(Filesystem.writeFile).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(1);
+    await flushWrites();
+    expect(Filesystem.writeFile).toHaveBeenCalledTimes(1);
+    expect(disk.get('itemslist.json')).toBe('["a","b"]');
+  });
+
+  it('flushes a pending write at once and waits for it', async () => {
+    scheduleJsonWrite('onetimeitems.json', () => ['eggs']);
+
+    await flushWrites();
+
+    expect(disk.get('onetimeitems.json')).toBe('["eggs"]');
+    jest.advanceTimersByTime(1000);
+    await flushWrites();
+    expect(Filesystem.writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a failed write to the error handler', async () => {
+    const handler = jest.fn();
+    onWriteError(handler);
+    jest.mocked(Filesystem.writeFile).mockRejectedValueOnce(new Error('disk full'));
+
+    scheduleJsonWrite('settings.json', () => ({ a: 1 }));
+    await flushWrites();
+
+    expect(handler).toHaveBeenCalledWith('settings.json', expect.any(Error));
+    onWriteError(null);
   });
 });
 
