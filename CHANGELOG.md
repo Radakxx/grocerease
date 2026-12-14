@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.2
+
+### Added
+
+- Messages for empty or failed copies, failed saves, and undo results.
+- A confirmation before clearing history.
+
+### Changed
+
+- Undo restores the item's note if it has none.
+- The parent picker shows full paths.
+- Item names can't contain "||".
+- Ticking an item opens its group on the shopping list.
+
+### Fixed
+
+- The Items list could be emptied after an edit and an app restart. Lists damaged this way are recovered.
+- Editing an item no longer resets its sub-items, and Cancel no longer changes them.
+- Cancelling the duplicate-name prompt keeps the edit.
+- Fast completions and undos no longer act on the wrong item.
+- Alphabetical sorting applies right away from either tab.
+
 ## 1.0.1
 
 ### Added
