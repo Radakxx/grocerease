@@ -9,8 +9,8 @@ This document describes **implemented** behavior: what the app does today, as re
 - **Stack:** Ionic Vue (Vue 3), Vue Router, Capacitor (native filesystem and app lifecycle).
 - **Persistence:** Lists and settings are stored as JSON files under Capacitor’s app **Data** directory using UTF-16 encoding (`itemslist.json`, `onetimeitems.json`, `settings.json`, `shoppinghistory.json`).
   - **Saving:** Writes of one file run one at a time; if several saves arrive while one is running, only the newest state is written next. Each save writes `<file>.tmp` and then renames it over the file.
-  - **Loading:** A complete `<file>.tmp` (a save that was not renamed into place) is read before the file. If the file is damaged, its raw text is kept as `<file>.damaged-<timestamp>`, and the complete JSON document at its start is used when there is one; otherwise the list starts empty.
-- **Identity:** Tree items receive a `crypto.randomUUID()` when missing, so nested structures remain addressable after load.
+  - **Loading:** A complete `<file>.tmp` (a save that was not renamed into place) is read before the file. Each file's shape is checked: Items list nodes and one-time items need a string `name`; a missing `note` becomes empty and `checked` becomes a boolean. If the file is damaged or has the wrong shape, its raw text is kept as `<file>.damaged-<timestamp>`. A damaged file's complete leading JSON document is used when there is one; otherwise the list stays as it is in memory (empty at startup), and history starts empty.
+- **Identity:** Tree items and one-time items receive an id when missing (`crypto.randomUUID()`, with a fallback where the WebView lacks it), so nested structures remain addressable after load.
 - **App icon:** One overlapping orange and apple outline mark (thick stroke, charcoal stem on a light gray field) for launcher, splash, recents, and favicon. Source file is `src/assets/logo-light.png`; `npm run icons` writes the Android mipmaps and splash images.
 
 ---
@@ -85,14 +85,15 @@ Three **mutually exclusive** modes:
 ### One-time items
 
 - Added via the FAB: **name** (required) and **note** (optional).
-- Stored separately, persisted to `onetimeitems.json`.
+- Stored separately, persisted to `onetimeitems.json` (through the same delayed save as the Items list).
 - Shown at the **top** of the shopping list list.
-- When the user checks one off, it is **removed** from the one-time list (and persisted). With history enabled, a snapshot is stored before removal.
+- When the user checks one off, it is **removed** from the one-time list by its id. With history enabled, a snapshot is stored before removal.
 
 ### Expansion on the Shopping list
 
 - Uses `expandedShoppingList` (separate from Items-tab expansion).
-- When an item **becomes checked** (from the Items tab or elsewhere), the app **expands that node and all descendants** on the Shopping list so the new selection is visible.
+- When an item **becomes checked** (from the Items tab or elsewhere), the app **expands that node, all its descendants, and every row above it** (including header rows) on the Shopping list so the new selection is visible.
+- At startup every checked item counts as newly checked, so checked rows and the header rows above them open on each launch. Header rows with nothing checked under them keep their saved state.
 
 ### Empty state
 
@@ -126,10 +127,12 @@ Three **mutually exclusive** modes:
 
 ## Persistence and lifecycle
 
-- **Startup (`App.vue`):** Registers the Android-style **back** handler to **exit the app**; loads **settings** from disk.
-- **Items / one-time:** Loaded when components using `useItemsList` mount; **deep watch** saves the main list and one-time list on changes.
+- **Startup (`App.vue`):** Registers the Android-style **back** handler to **exit the app**. Loads **settings** first, then the Items list, the one-time list, and history, **once** for the whole session. If alphabetical sort is on, the Items list is sorted as it is loaded.
+- **Items / one-time:** A **deep watch** saves the main list and the one-time list once changes have paused for **300 ms**; nothing is saved until the files have been read. When the app goes to the background (Android **pause**), pending saves are written at once.
 - **Settings:** Saved when sorting, history, or **Wrapping** changes.
-- **History:** Loaded when `useHistory` mounts; saved on add, flush, or remove.
+- **History:** Saved on add, flush, or remove.
+- **Alphabetical sort:** Turning it on sorts the whole Items list immediately, from either tab.
+- **Messages:** A toast at the top of the screen says when a save failed, when a damaged file was recovered at startup, or when a file could not be read.
 
 ---
 

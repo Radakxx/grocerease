@@ -1,5 +1,5 @@
-import { ref, onMounted } from 'vue';
-import { readJsonFile, writeJsonFile } from '@/utils/storage';
+import { ref } from 'vue';
+import { readJsonFile, writeJsonFile, type ReadResult } from '@/utils/storage';
 import type { ShoppingListItem, OneTimeItem } from '@/composables/items';
 
 const HISTORY_FILENAME = 'shoppinghistory.json';
@@ -64,10 +64,21 @@ async function saveHistoryToStorage(): Promise<void> {
   await writeJsonFile(HISTORY_FILENAME, historyItems.value);
 }
 
-export async function loadHistory(): Promise<void> {
-  const parsed = await readJsonFile(HISTORY_FILENAME);
-  // A missing file, or one that does not hold a list, starts history empty.
-  historyItems.value = Array.isArray(parsed) ? (parsed as HistoryEntry[]) : [];
+function isHistoryList(value: unknown): value is HistoryEntry[] {
+  return Array.isArray(value) && value.every((entry) =>
+    typeof entry === 'object' && entry !== null
+    && typeof entry.entryId === 'string'
+    && (entry.type === 'regular' || entry.type === 'one-time')
+    && typeof entry.sourceItemId === 'string'
+    && typeof entry.itemSnapshot === 'object' && entry.itemSnapshot !== null
+    && typeof entry.itemSnapshot.name === 'string');
+}
+
+/** A missing file, or one that cannot be used, starts history empty. */
+export async function loadHistory(): Promise<ReadResult<unknown>['status']> {
+  const result = await readJsonFile(HISTORY_FILENAME, isHistoryList);
+  historyItems.value = result.status === 'ok' || result.status === 'recovered' ? result.value : [];
+  return result.status;
 }
 
 function upsertEntry(entry: HistoryEntry): void {
@@ -127,12 +138,8 @@ export async function undoHistoryEntry(entry: HistoryEntry): Promise<void> {
   await removeHistoryEntry(entry.entryId);
 }
 
+/** History is loaded once at startup by App.vue; this only exposes the shared state. */
 export function useHistory() {
-  onMounted(() => {
-    // Best-effort; UI is gated by `historyEnabled` anyway.
-    void loadHistory();
-  });
-
   return {
     historyItems,
     loadHistory,

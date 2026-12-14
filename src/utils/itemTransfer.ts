@@ -1,4 +1,5 @@
 import type { OneTimeItem, ShoppingListItem } from '@/composables/items';
+import { createId } from '@/utils/ids';
 
 export const ITEM_EXPORT_HEADER = 'Grocerease export 1';
 
@@ -47,14 +48,6 @@ function namesMatch(a: string, b: string): boolean {
 
 function oneLine(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
-}
-
-function createId(): string {
-  const webCrypto = globalThis.crypto;
-  if (webCrypto && typeof webCrypto.randomUUID === 'function') {
-    return webCrypto.randomUUID();
-  }
-  return `id-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
 }
 
 function createCatalogItem(name: string, note: string, checked: boolean): ShoppingListItem {

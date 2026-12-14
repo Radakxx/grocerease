@@ -17,6 +17,14 @@ interface PathWriter {
 const writers = new Map<string, PathWriter>();
 const backedUpThisSession = new Set<string>();
 
+type WriteErrorHandler = (path: string, error: unknown) => void;
+let writeErrorHandler: WriteErrorHandler | null = null;
+
+/** Called once for every failed write, before the error reaches the caller. */
+export function onWriteError(handler: WriteErrorHandler | null): void {
+  writeErrorHandler = handler;
+}
+
 function tempPath(path: string): string {
   return `${path}.tmp`;
 }
@@ -60,12 +68,54 @@ export function writeJsonFile(path: string, value: unknown): Promise<void> {
         current.pending = null;
         await writeThenReplace(path, data);
       }
+    } catch (error) {
+      writeErrorHandler?.(path, error);
+      throw error;
     } finally {
       current.running = null;
     }
   })();
   current.running = running;
   return running;
+}
+
+interface ScheduledWrite {
+  timer: ReturnType<typeof setTimeout>;
+  getValue: () => unknown;
+}
+
+const scheduled = new Map<string, ScheduledWrite>();
+
+/** Failures are already reported through onWriteError. */
+function writeReported(path: string, value: unknown): void {
+  writeJsonFile(path, value).catch(() => undefined);
+}
+
+/**
+ * Saves `getValue()` once no further change has come in for `delayMs`. Each call
+ * restarts the wait, so a burst of edits becomes one write of the latest state.
+ */
+export function scheduleJsonWrite(path: string, getValue: () => unknown, delayMs = 300): void {
+  const existing = scheduled.get(path);
+  if (existing) clearTimeout(existing.timer);
+  const timer = setTimeout(() => {
+    scheduled.delete(path);
+    writeReported(path, getValue());
+  }, delayMs);
+  scheduled.set(path, { timer, getValue });
+}
+
+/** Starts every scheduled write now and waits until all writes have finished. */
+export async function flushWrites(): Promise<void> {
+  for (const [path, entry] of scheduled) {
+    clearTimeout(entry.timer);
+    scheduled.delete(path);
+    writeReported(path, entry.getValue());
+  }
+  const running = [...writers.values()]
+    .map((writer) => writer.running)
+    .filter((promise): promise is Promise<void> => promise !== null);
+  await Promise.all(running.map((promise) => promise.catch(() => undefined)));
 }
 
 async function readText(path: string): Promise<string | null> {
@@ -121,7 +171,22 @@ async function backUpDamagedFile(path: string, text: string): Promise<void> {
 }
 
 /**
- * Reads a JSON file. Returns `undefined` when there is nothing usable.
+ * - `missing`: there is no file yet.
+ * - `ok`: the file was read as it is.
+ * - `recovered`: the file was damaged; its raw text was kept as a backup and the
+ *   complete document at its start was used.
+ * - `unreadable`: the file could not be used; its raw text was kept as a backup.
+ */
+export type ReadResult<T> =
+  | { status: 'missing' }
+  | { status: 'ok'; value: T }
+  | { status: 'recovered'; value: T }
+  | { status: 'unreadable' };
+
+const acceptAnything = (value: unknown): value is unknown => true;
+
+/**
+ * Reads a JSON file and checks its shape with `isValid`.
  *
  * A temp file that parses is a complete save that was not moved into place:
  * Android's rename deletes the target before moving, so the app can be killed
@@ -129,24 +194,31 @@ async function backUpDamagedFile(path: string, text: string): Promise<void> {
  * off mid-write does not parse and is ignored. After that comes the file itself,
  * then the complete document at the start of a damaged file.
  */
-export async function readJsonFile(path: string): Promise<unknown | undefined> {
+export async function readJsonFile<T = unknown>(
+  path: string,
+  isValid: (value: unknown) => value is T = acceptAnything as (value: unknown) => value is T,
+): Promise<ReadResult<T>> {
   const tempText = await readText(tempPath(path));
   if (tempText !== null) {
     const parsedTemp = parseJson(tempText);
-    if (parsedTemp.ok) return parsedTemp.value;
+    if (parsedTemp.ok && isValid(parsedTemp.value)) {
+      return { status: 'ok', value: parsedTemp.value };
+    }
   }
 
   const text = await readText(path);
-  if (text === null) return undefined;
+  if (text === null) return { status: 'missing' };
   const parsed = parseJson(text);
-  if (parsed.ok) return parsed.value;
+  if (parsed.ok && isValid(parsed.value)) return { status: 'ok', value: parsed.value };
 
   await backUpDamagedFile(path, text);
-  const leading = parseLeadingJson(text);
-  if (leading.ok) {
-    console.warn(`Recovered ${path} from a damaged file.`);
-    return leading.value;
+  if (!parsed.ok) {
+    const leading = parseLeadingJson(text);
+    if (leading.ok && isValid(leading.value)) {
+      console.warn(`Recovered ${path} from a damaged file.`);
+      return { status: 'recovered', value: leading.value };
+    }
   }
-  console.error(`Could not read ${path}; the damaged file was kept as a backup.`);
-  return undefined;
+  console.error(`Could not read ${path}; the file was kept as a backup.`);
+  return { status: 'unreadable' };
 }

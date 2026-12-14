@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue';
-import { readJsonFile, writeJsonFile } from '@/utils/storage';
+import { readJsonFile, writeJsonFile, type ReadResult } from '@/utils/storage';
 import { flushHistory } from '@/composables/history';
 
 const SETTINGS_FILENAME = "settings.json";
@@ -27,11 +27,14 @@ const creationOrderSortEnabled = computed(() => {
     return !customSortEnabled.value && !alphabeticalSortEnabled.value;
 });
 
-const loadSettings = async () => {
-    const stored = await readJsonFile(SETTINGS_FILENAME);
-    // A missing or unreadable file keeps the defaults.
-    if (!stored || typeof stored !== 'object') return;
-    const settings = stored as Partial<Settings>;
+const isSettingsObject = (value: unknown): value is Partial<Settings> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A missing or unusable file keeps the defaults. */
+const loadSettings = async (): Promise<ReadResult<unknown>['status']> => {
+    const result = await readJsonFile(SETTINGS_FILENAME, isSettingsObject);
+    if (result.status !== 'ok' && result.status !== 'recovered') return result.status;
+    const settings = result.value;
     if (settings.customSortEnabled !== undefined) {
         customSortEnabled.value = settings.customSortEnabled;
     }
@@ -44,6 +47,7 @@ const loadSettings = async () => {
     if (typeof settings.wrapNameAndNote === 'boolean') {
         wrapNameAndNote.value = settings.wrapNameAndNote;
     }
+    return result.status;
 };
 
 const saveSettings = async () => {
