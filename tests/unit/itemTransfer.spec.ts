@@ -2,6 +2,7 @@ import type { OneTimeItem, ShoppingListItem } from '@/composables/items';
 import {
   applyItemTransfer,
   countCatalogItems,
+  nameHasSeparator,
   parseItemTransfer,
   serializeItems,
 } from '@/utils/itemTransfer';
@@ -24,6 +25,13 @@ function withoutOneTimeIds(list: OneTimeItem[]): unknown[] {
 }
 
 describe('itemTransfer', () => {
+  it('rejects a name that contains the export separator, with or without spaces', () => {
+    expect(nameHasSeparator('Milk || 2L')).toBe(true);
+    expect(nameHasSeparator('a||b')).toBe(true);
+    expect(nameHasSeparator('Milk | 2L')).toBe(false);
+    expect(nameHasSeparator('Milk')).toBe(false);
+  });
+
   it('round-trips nesting, notes, checked flags, and one-time items', () => {
     const catalog: ShoppingListItem[] = [
       {

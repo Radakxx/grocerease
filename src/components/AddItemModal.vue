@@ -15,7 +15,9 @@
         <div class="edit-item-form">
             <ion-item class="item-legacy">
                 <ion-input label="Item name" label-placement="stacked" ref="input" type="text"
-                    v-model="addItemModalText"></ion-input>
+                    v-model="addItemModalText"
+                    :class="{ 'ion-invalid': nameInvalid, 'ion-touched': nameInvalid }"
+                    :error-text="NAME_SEPARATOR_ERROR"></ion-input>
             </ion-item>
             <ion-item v-if="currentItem" class="item-legacy">
                 <ion-input 
@@ -58,9 +60,11 @@
                         label-placement="stacked" 
                         v-model="newChildName" 
                         placeholder="Enter sub-item name"
+                        :class="{ 'ion-invalid': childNameInvalid, 'ion-touched': childNameInvalid }"
+                        :error-text="NAME_SEPARATOR_ERROR"
                         @keyup.enter="addChild"
                     ></ion-input>
-                    <ion-button slot="end" @click="addChild" :disabled="!newChildName.trim()">
+                    <ion-button slot="end" @click="addChild" :disabled="!newChildName.trim() || childNameInvalid">
                         <ion-icon slot="icon-only" :icon="add"></ion-icon>
                     </ion-button>
                 </ion-item>
@@ -101,9 +105,10 @@ import {
     IonCheckbox,
     alertController,
 } from '@ionic/vue';
-import { ref, defineProps, defineEmits, watch } from 'vue';
+import { ref, defineProps, defineEmits, watch, computed } from 'vue';
 import { add, trash } from 'ionicons/icons';
 import type { ShoppingListItem } from '@/composables/items';
+import { NAME_SEPARATOR_ERROR, nameHasSeparator } from '@/utils/itemTransfer';
 
 const props = defineProps<{ 
     title: string;
@@ -124,6 +129,13 @@ const localChildren = ref<ShoppingListItem[]>([]);
 const localNote = ref('');
 const localChecked = ref(false);
 
+// Existing names are not checked, so an item that already has `||` can still be edited.
+const nameInvalid = computed(() => {
+    const name = addItemModalText.value.trim();
+    if (props.currentItem && name === props.currentItem.name.trim()) return false;
+    return nameHasSeparator(name);
+});
+const childNameInvalid = computed(() => nameHasSeparator(newChildName.value));
 const hasDuplicateChildName = (name: string): boolean => {
     const normalized = name.trim().toLowerCase();
     return localChildren.value.some(
@@ -248,7 +260,7 @@ const confirmChildDuplicateProceed = async (): Promise<boolean> => {
 
 const addChild = async () => {
     const name = newChildName.value.trim();
-    if (!name) {
+    if (!name || nameHasSeparator(name)) {
         return;
     }
 
@@ -259,8 +271,10 @@ const addChild = async () => {
         }
     }
 
-    // Insert at the beginning so the new sub-item appears at the top of the list
+    // Insert at the beginning so the new sub-item appears at the top of the list.
+    // The id is set here so rendering the list does not have to add one and save again.
     localChildren.value.unshift({
+        id: crypto.randomUUID(),
         name,
         note: '',
         checked: false,
@@ -309,7 +323,7 @@ const handleCheckboxChange = (event: CustomEvent) => {
 };
 
 const confirm = () => {
-    if (input.value && addItemModalText.value.trim()) {
+    if (input.value && addItemModalText.value.trim() && !nameInvalid.value) {
         // Emit an event with item name, selected parent, children, note, and checked status (if editing)
         const children = props.currentItem ? localChildren.value : undefined;
         const note = props.currentItem ? localNote.value : undefined;

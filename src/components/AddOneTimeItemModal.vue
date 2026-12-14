@@ -19,6 +19,8 @@
                     ref="nameInput" 
                     type="text"
                     v-model="itemName"
+                    :class="{ 'ion-invalid': nameInvalid, 'ion-touched': nameInvalid }"
+                    :error-text="NAME_SEPARATOR_ERROR"
                 ></ion-input>
             </ion-item>
             <ion-item>
@@ -46,7 +48,8 @@ import {
     IonInput,
     IonItem,
 } from '@ionic/vue';
-import { ref, defineEmits } from 'vue';
+import { ref, defineEmits, computed } from 'vue';
+import { NAME_SEPARATOR_ERROR, nameHasSeparator } from '@/utils/itemTransfer';
 
 const emit = defineEmits<{
     (e: 'item-added', name: string, note: string): void;
@@ -56,6 +59,7 @@ const oneTimeItemModal = ref();
 const itemName = ref('');
 const itemNote = ref('');
 const nameInput = ref();
+const nameInvalid = computed(() => nameHasSeparator(itemName.value));
 
 const openModal = () => {
     itemName.value = '';
@@ -80,7 +84,7 @@ const closeModal = () => {
 };
 
 const confirm = () => {
-    if (nameInput.value && itemName.value.trim()) {
+    if (nameInput.value && itemName.value.trim() && !nameInvalid.value) {
         emit('item-added', itemName.value.trim(), itemNote.value.trim());
         closeModal();
     }

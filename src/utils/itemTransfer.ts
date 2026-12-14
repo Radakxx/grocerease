@@ -2,6 +2,14 @@ import type { OneTimeItem, ShoppingListItem } from '@/composables/items';
 
 export const ITEM_EXPORT_HEADER = 'Grocerease export 1';
 
+/** Export lines use `||` between name and note, so a name must not contain it. */
+export const NAME_NOTE_SEPARATOR = '||';
+export const NAME_SEPARATOR_ERROR = `A name can't contain "${NAME_NOTE_SEPARATOR}".`;
+
+export function nameHasSeparator(name: string): boolean {
+  return name.includes(NAME_NOTE_SEPARATOR);
+}
+
 export type ImportMode = 'add' | 'replace';
 
 export interface ItemTransferParseResult {
