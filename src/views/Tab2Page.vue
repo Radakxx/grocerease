@@ -9,7 +9,7 @@
 
       <ion-list ref="ionListRef" lines="full" v-if="checkedItemsCount > 0 || oneTimeItems.length > 0">
         <!-- One-time items -->
-        <div v-for="(item, index) in oneTimeItems" :key="item.id" class="item-wrapper">
+        <div v-for="item in oneTimeItems" :key="item.id" class="item-wrapper">
           <ion-item :class="['item-legacy', `note-layout-${noteRowLayoutClass}`, { 'has-note': !!item.note }]">
             <ion-label class="item-label">
               <span class="item-name">{{ item.name }}</span>
@@ -19,7 +19,7 @@
               slot="end" 
               :checked="item.checked"
               :aria-label="`Toggle ${item.name}`"
-              @ionChange="(event) => handleOneTimeItemCheck(item, index, event)"
+              @ionChange="(event) => handleOneTimeItemCheck(item, event)"
             ></ion-checkbox>
           </ion-item>
         </div>
@@ -157,10 +157,9 @@ const handleOneTimeItemAdded = async (name: string, note: string) => {
   await addOneTimeItem(name, note);
 };
 
-const handleOneTimeItemCheck = async (item: OneTimeItem, index: number, event: CustomEvent) => {
+const handleOneTimeItemCheck = async (item: OneTimeItem, event: CustomEvent) => {
   await finishOneTimeItem(
     item,
-    index,
     event.detail.checked,
     historyEnabled.value,
     addToHistoryFromOneTime,
@@ -174,6 +173,8 @@ const handleFlushHistory = async () => {
 
 const handleUndoHistory = async (entry: HistoryEntry) => {
   if (!historyEnabled.value) return;
+  // A second tap can arrive before the row is gone; undo each entry only once.
+  if (!historyItems.value.some((e) => e.entryId === entry.entryId)) return;
 
   if (entry.type === 'regular') {
     const restored = restoreRegularFromHistory(
