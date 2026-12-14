@@ -47,6 +47,7 @@ This document describes **implemented** behavior: what the app does today, as re
 - **Edit** opens the same modal (title includes the item name): name, optional **note**, **checked** toggle, parent selector, and when editing, **sub-items** (add by name with duplicate guard, list with remove).
 - **Duplicate names:** At the same **sibling** level only, names are compared case-insensitively after trim. If a duplicate exists, the user is prompted to **cancel** or **add anyway** (applies to top-level add/edit and duplicate sub-item names in the edit modal).
 - **Confirming add** requires a non-empty trimmed name.
+- **Names can't contain `||`**, because export lines use it between name and note. The name field shows an error and Confirm does nothing until it is removed. This applies to item names, sub-item names, and one-time item names. Existing names are not checked: an item whose name already contains `||` can still be edited as long as its name is left unchanged.
 
 ### Checkboxes (Items tab)
 
