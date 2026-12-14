@@ -2,8 +2,8 @@
     <ion-page class="items-page">
     <ion-content :fullscreen="true">
       <AddNoteModal ref="addNoteModal" :title="noteModalTitle" @note-confirmed="handleNoteConfirmed" />
-      <AddItemModal ref="addItemModal" :title="itemModalTitle" :possible-parents="possibleParents" :current-item="editedItem"
-        @item-confirmed="handleItemConfirmed" />
+      <AddItemModal ref="addItemModal" :title="itemModalTitle" :parent-options="parentOptions"
+        @item-confirmed="handleItemConfirmed" @closed="handleItemModalClosed" />
 
       <ion-list ref="ionListRef" lines="full">
           <HierarchicalItem
@@ -47,6 +47,7 @@ import { useSettings } from '@/composables/settings';
 import { useItemsTabSearch } from '@/composables/itemsTabSearch';
 import { buildItemsSearchFilteredView } from '@/composables/itemsSearchFilter';
 import { moveItemWithinSiblings } from '@/utils/shoppingList';
+import { buildParentOptions, mergeEditedChildren } from '@/utils/itemEdit';
 
 const { 
   addItem, 
@@ -55,7 +56,6 @@ const {
   ensureItemIds,
   checkAllDescendants,
   uncheckAllDescendants,
-  getPossibleParents,
   findItemInTree,
   sortItemsAlphabetically,
   findAlphabeticalInsertIndex,
@@ -84,7 +84,6 @@ const registerAddHandler = inject<(path: string, fn: (() => void) | null) => voi
 
 const addItemModal = ref<InstanceType<typeof AddItemModal>>(); // Modal for adding items
 const itemModalTitle = ref('');
-const itemModalText = ref('');
 
 const addNoteModal = ref<InstanceType<typeof AddNoteModal>>(); // Separate modal for adding notes
 const noteModalTitle = ref('');
@@ -100,10 +99,8 @@ onUnmounted(() => {
   registerAddHandler('/tabs/tab1', null);
 });
 
-// Get possible parents for the modal (excluding current item and its descendants)
-const possibleParents = computed(() => {
-  return getPossibleParents(editedItem.value);
-});
+// Parents for the modal, with their path, excluding the edited item and its descendants
+const parentOptions = computed(() => buildParentOptions(items.value, editedItem.value));
 
 // Check if any root items are expanded - disable reordering if so
 const hasExpandedRootItems = computed(() => {
@@ -161,7 +158,6 @@ const confirmDelete = async (item: ShoppingListItem) => {
 const openAddItemModal = (item: ShoppingListItem | null, parent: ShoppingListItem | null = null) => {
   editedItem.value = item;
   itemModalTitle.value = item ? `Edit: ${item.name}` : 'Add Item';
-  itemModalText.value = item ? item.name : '';
   
   // Find current parent if editing
   let currentParent: ShoppingListItem | null = null;
@@ -172,7 +168,13 @@ const openAddItemModal = (item: ShoppingListItem | null, parent: ShoppingListIte
     currentParent = parent;
   }
   
-  addItemModal.value?.openModal(itemModalText.value, currentParent);
+  addItemModal.value?.openModal(item, currentParent);
+};
+
+/** Cancel, the back button, or a finished Confirm: nothing is being edited any more. */
+const handleItemModalClosed = () => {
+  editedItem.value = null;
+  itemModalTitle.value = '';
 };
 
 
@@ -200,9 +202,10 @@ const handleItemConfirmed = async (name: string, parent: ShoppingListItem | null
     }
     editedItem.value.name = name;
     
-    // Update children if provided
+    // Apply the modal's copy of the sub-items to the live ones, matched by id,
+    // so they keep their identity, history link and open/closed state.
     if (children !== undefined) {
-      editedItem.value.children = children;
+      editedItem.value.children = mergeEditedChildren(editedItem.value.children, children);
       // Sort children if alphabetical sorting is enabled
       if (alphabeticalSortEnabled.value && editedItem.value.children && editedItem.value.children.length > 0) {
         sortItemsAlphabetically(editedItem.value.children);
@@ -308,10 +311,9 @@ const handleItemConfirmed = async (name: string, parent: ShoppingListItem | null
       }
     }
   }
-  editedItem.value = null;
-  itemModalTitle.value = '';
-  itemModalText.value = '';
   ionListRef.value.$el.closeSlidingItems();
+  // Only now: a duplicate-name prompt that was cancelled returned above and left the edit open.
+  addItemModal.value?.closeModal();
 };
 
 const openAddNoteModal = (item: ShoppingListItem) => {

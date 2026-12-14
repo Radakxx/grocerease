@@ -43,9 +43,10 @@ This document describes **implemented** behavior: what the app does today, as re
 
 ### Adding and editing items
 
-- **Add** opens a modal: item name, optional **parent** (popover picker listing possible parents — every node except the item being edited and its descendants, to avoid cycles).
+- **Add** opens a modal: item name, optional **parent** (popover picker listing possible parents — every node except the item being edited and its descendants, to avoid cycles). Each parent is shown with its path from the root (for example `Breakfast & Dairy › Milk`), so equal names at different levels can be told apart; the picker matches the current parent by id.
 - **Edit** opens the same modal (title includes the item name): name, optional **note**, **checked** toggle, parent selector, and when editing, **sub-items** (add by name with duplicate guard, list with remove).
-- **Duplicate names:** At the same **sibling** level only, names are compared case-insensitively after trim. If a duplicate exists, the user is prompted to **cancel** or **add anyway** (applies to top-level add/edit and duplicate sub-item names in the edit modal).
+  - The modal works on a **copy** of the sub-items, made once when it opens. **Confirm** applies the copy to the live sub-items, matched by id, so they keep their ids (and with them their history entries) and their open/closed state on both tabs. **Cancel**, or closing the modal any other way, changes nothing.
+- **Duplicate names:** At the same **sibling** level only, names are compared case-insensitively after trim. If a duplicate exists, the user is prompted to **cancel** or **add anyway** (applies to top-level add/edit and duplicate sub-item names in the edit modal). The modal stays open behind the prompt: **cancel** returns to it with the edit intact.
 - **Confirming add** requires a non-empty trimmed name.
 - **Names can't contain `||`**, because export lines use it between name and note. The name field shows an error and Confirm does nothing until it is removed. This applies to item names, sub-item names, and one-time item names. Existing names are not checked: an item whose name already contains `||` can still be edited as long as its name is left unchanged.
 
