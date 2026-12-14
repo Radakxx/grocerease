@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonApp, IonRouterOutlet, toastController } from '@ionic/vue';
+import { IonApp, IonRouterOutlet } from '@ionic/vue';
 import { App } from '@capacitor/app';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { onMounted, onUnmounted } from 'vue';
@@ -13,23 +13,13 @@ import { useSettings } from '@/composables/settings';
 import { loadItemLists, type LoadStatus } from '@/composables/items';
 import { loadHistory } from '@/composables/history';
 import { flushWrites, onWriteError } from '@/utils/storage';
+import { showToast } from '@/utils/toast';
 
 const handleBackButton = (event: CustomEvent) => {
   event.detail.register(50, () => {
     App.exitApp();
   });
 };
-
-async function showToast(message: string, color?: string) {
-  const toast = await toastController.create({
-    message,
-    color,
-    duration: 4000,
-    // The tab bar and add button sit at the bottom.
-    position: 'top',
-  });
-  await toast.present();
-}
 
 /** One toast per burst of failures, not one per file. */
 let lastSaveErrorAt = 0;
@@ -38,14 +28,14 @@ function reportSaveError(path: string, error: unknown) {
   const now = Date.now();
   if (now - lastSaveErrorAt < 5000) return;
   lastSaveErrorAt = now;
-  void showToast('Your changes could not be saved. Try again, or restart the app.', 'danger');
+  void showToast('Your changes could not be saved. Try again, or restart the app.', 'danger', 4000);
 }
 
 function reportLoadProblems(statuses: LoadStatus[]) {
   if (statuses.includes('unreadable')) {
-    void showToast('Some saved data could not be read. A copy of the damaged file was kept.', 'warning');
+    void showToast('Some saved data could not be read. A copy of the damaged file was kept.', 'warning', 4000);
   } else if (statuses.includes('recovered')) {
-    void showToast('Your saved data was damaged and has been recovered.', 'warning');
+    void showToast('Your saved data was damaged and has been recovered.', 'warning', 4000);
   }
 }
 

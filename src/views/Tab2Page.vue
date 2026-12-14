@@ -72,7 +72,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, inject, onMounted, onUnmounted } from 'vue';
-import { IonPage, IonTitle, IonContent, IonList, IonListHeader, IonItem, IonLabel, IonCheckbox, IonButton } from '@ionic/vue';
+import { IonPage, IonTitle, IonContent, IonList, IonListHeader, IonItem, IonLabel, IonCheckbox, IonButton, alertController } from '@ionic/vue';
 import { useItemsList, type ShoppingListItem, type OneTimeItem } from '@/composables/items';
 import ShoppingListItemComponent from '@/components/ShoppingListItem.vue';
 import AddOneTimeItemModal from '@/components/AddOneTimeItemModal.vue';
@@ -85,6 +85,7 @@ import {
   restoreOneTimeFromSnapshot,
   restoreRegularFromHistory,
 } from '@/utils/shoppingList';
+import { showToast } from '@/utils/toast';
 
 const { historyEnabled, noteRowLayoutClass } = useSettings();
 
@@ -167,7 +168,19 @@ const handleOneTimeItemCheck = async (item: OneTimeItem, event: CustomEvent) => 
   );
 };
 
+/** Asks first, because flushed entries can no longer be undone. */
 const handleFlushHistory = async () => {
+  const alert = await alertController.create({
+    header: 'Clear history?',
+    message: 'This removes every history entry. Completed items can then no longer be put back.',
+    buttons: [
+      { text: 'Cancel', role: 'cancel' },
+      { text: 'Clear', role: 'destructive' },
+    ],
+  });
+  await alert.present();
+  const { role } = await alert.onDidDismiss();
+  if (role !== 'destructive') return;
   await flushHistory();
 };
 
@@ -175,6 +188,7 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
   if (!historyEnabled.value) return;
   // A second tap can arrive before the row is gone; undo each entry only once.
   if (!historyItems.value.some((e) => e.entryId === entry.entryId)) return;
+  const name = entry.itemSnapshot.name;
 
   if (entry.type === 'regular') {
     const restored = restoreRegularFromHistory(
@@ -182,14 +196,20 @@ const handleUndoHistory = async (entry: HistoryEntry) => {
       entry.sourceItemId,
       entry.itemSnapshot as RegularItemSnapshot,
     );
-    if (!restored) return;
+    if (!restored) {
+      // Deleted items are not recreated, so the entry stays where it is.
+      void showToast(`"${name}" is no longer on the Items tab, so it can't be put back.`, 'warning');
+      return;
+    }
 
     await removeHistoryEntry(entry.entryId);
+    void showToast(`"${name}" is back on the shopping list.`);
     return;
   }
 
   restoreOneTimeFromSnapshot(oneTimeItems.value, entry.itemSnapshot as OneTimeItemSnapshot);
   await removeHistoryEntry(entry.entryId);
+  void showToast(`"${name}" is back on the shopping list.`);
 };
 
 </script>

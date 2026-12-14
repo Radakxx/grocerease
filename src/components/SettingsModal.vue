@@ -130,6 +130,7 @@
                 :is-open="toastOpen"
                 @didDismiss="toastOpen = false"
                 :message="toastMessage"
+                :color="toastColor"
                 duration="2000"
                 position="bottom"
             />
@@ -197,6 +198,7 @@ const settingsModal = ref<InstanceType<typeof IonModal>>();
 const importModal = ref<InstanceType<typeof IonModal>>();
 const toastOpen = ref(false);
 const toastMessage = ref('');
+const toastColor = ref<string | undefined>(undefined);
 const importText = ref('');
 
 // Use shared settings composable
@@ -269,7 +271,7 @@ async function handleShareShoppingList() {
     const labels = collectShoppingListLabels(oneTimeItems.value, items.value);
 
     if (!labels.length) {
-        console.log('No shopping list items to copy.');
+        showSettingsToast('The shopping list is empty, so there is nothing to copy.');
         return;
     }
 
@@ -279,23 +281,29 @@ async function handleShareShoppingList() {
 async function handleExportItems() {
     const exportText = serializeItems(items.value, oneTimeItems.value);
     if (!exportText) {
-        console.log('No items to copy.');
+        showSettingsToast('There are no items to export.');
         return;
     }
     await copyText(exportText, 'Items copied to clipboard');
 }
 
+function showSettingsToast(message: string, color?: string) {
+    toastMessage.value = message;
+    toastColor.value = color;
+    toastOpen.value = true;
+}
+
 async function copyText(text: string, successMessage: string) {
+    if (!navigator?.clipboard?.writeText) {
+        showSettingsToast('Copying is not available on this device.', 'danger');
+        return;
+    }
     try {
-        if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(text);
-            toastMessage.value = successMessage;
-            toastOpen.value = true;
-        } else {
-            console.warn('Clipboard API is not available in this environment.');
-        }
+        await navigator.clipboard.writeText(text);
+        showSettingsToast(successMessage);
     } catch (error) {
         console.error('Failed to copy to clipboard:', error);
+        showSettingsToast('Could not copy to the clipboard. Please try again.', 'danger');
     }
 }
 
@@ -339,10 +347,9 @@ async function confirmImport() {
 
     closeImportModal();
     const skipped = applied.skippedDuplicates;
-    toastMessage.value = skipped > 0
+    showSettingsToast(skipped > 0
         ? `Items imported. ${skipped} matching ${skipped === 1 ? 'name was' : 'names were'} left unchanged.`
-        : 'Items imported';
-    toastOpen.value = true;
+        : 'Items imported');
 }
 
 defineExpose({
