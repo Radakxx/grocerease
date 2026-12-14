@@ -278,8 +278,10 @@ const addOneTimeItem = async (name: string, note: string) => {
   await saveOneTimeToStorage();
 };
 
-/** Remove a one-time item by index and persist immediately. */
-const removeOneTimeItem = async (index: number) => {
+/** Remove a one-time item by id and persist immediately. Does nothing if it is already gone. */
+const removeOneTimeItem = async (id: string) => {
+  const index = oneTimeItems.value.findIndex((item) => item.id === id);
+  if (index === -1) return;
   oneTimeItems.value.splice(index, 1);
   await saveOneTimeToStorage();
 };

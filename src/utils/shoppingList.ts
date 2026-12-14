@@ -24,20 +24,23 @@ export async function finishRegularItem(
   completeRegularItem(item);
 }
 
-/** Checking off a one-time row records history, then removes it. */
+/**
+ * Checking off a one-time row records history, then removes it. Removal goes by id
+ * because other rows can be removed while the history write is pending.
+ */
 export async function finishOneTimeItem(
   item: OneTimeItem,
-  index: number,
   checked: boolean,
   historyEnabled: boolean,
   recordHistory: (item: OneTimeItem) => Promise<void>,
-  removeAt: (index: number) => Promise<void>,
+  removeById: (id: string) => Promise<void>,
 ): Promise<void> {
-  if (!checked) return;
+  if (!checked || !item.id) return;
+  const id = item.id;
   if (historyEnabled) {
     await recordHistory(item);
   }
-  await removeAt(index);
+  await removeById(id);
 }
 
 export function findRegularItemById(
@@ -55,7 +58,7 @@ export function findRegularItemById(
 }
 
 /**
- * Restore only checked state from history. Live name and note stay as they are,
+ * Restore checked state from history. Live names and notes stay as they are,
  * and a child that no longer exists is not recreated.
  */
 export function applyRegularSnapshotToActive(
@@ -75,7 +78,11 @@ export function applyRegularSnapshotToActive(
   }
 }
 
-/** Returns false when the source item is gone, without adding a replacement. */
+/**
+ * Returns false when the source item is gone, without adding a replacement.
+ * Completing an item clears only its own note, so only that note comes back,
+ * and only when the item has no note now: a note written since then is kept.
+ */
 export function restoreRegularFromHistory(
   items: ShoppingListItem[],
   sourceItemId: string,
@@ -84,6 +91,9 @@ export function restoreRegularFromHistory(
   const activeRoot = findRegularItemById(items, sourceItemId);
   if (!activeRoot) return false;
   applyRegularSnapshotToActive(activeRoot, snapshot);
+  if (!activeRoot.note?.trim() && snapshot.note) {
+    activeRoot.note = snapshot.note;
+  }
   return true;
 }
 

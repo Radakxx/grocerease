@@ -53,6 +53,7 @@ describe('items tree', () => {
     getPossibleParents,
     sortItemsAlphabetically,
     hasDuplicateNameAtLevel,
+    removeOneTimeItem,
   } = useItemsList();
 
   beforeEach(() => {
@@ -159,6 +160,19 @@ describe('items tree', () => {
     await deleteItem(storedMilk.children?.[0] as ShoppingListItem);
     expect(storedMilk.children).toEqual([]);
     expect(storedMilk.expanded).toBe(false);
+  });
+
+  it('removes a one-time item by id and ignores an id that is already gone', async () => {
+    oneTimeItems.value = [
+      { id: 'eggs', name: 'Eggs', note: '', checked: false },
+      { id: 'soap', name: 'Soap', note: '', checked: false },
+    ];
+
+    await removeOneTimeItem('soap');
+    expect(oneTimeItems.value.map((entry) => entry.id)).toEqual(['eggs']);
+
+    await removeOneTimeItem('soap');
+    expect(oneTimeItems.value.map((entry) => entry.id)).toEqual(['eggs']);
   });
 
   it('assigns ids only where one is missing', () => {

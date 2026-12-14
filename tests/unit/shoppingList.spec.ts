@@ -55,25 +55,49 @@ describe('shopping list rules', () => {
   it('records history before removing a completed one-time item', async () => {
     const eggs: OneTimeItem = { id: 'eggs', name: 'Eggs', note: 'dozen', checked: false };
     const record = jest.fn<Promise<void>, [OneTimeItem]>().mockResolvedValue();
-    const removeAt = jest.fn<Promise<void>, [number]>().mockResolvedValue();
+    const removeById = jest.fn<Promise<void>, [string]>().mockResolvedValue();
 
-    await finishOneTimeItem(eggs, 0, false, true, record, removeAt);
+    await finishOneTimeItem(eggs, false, true, record, removeById);
     expect(record).not.toHaveBeenCalled();
-    expect(removeAt).not.toHaveBeenCalled();
+    expect(removeById).not.toHaveBeenCalled();
 
-    await finishOneTimeItem(eggs, 1, true, true, record, removeAt);
+    await finishOneTimeItem(eggs, true, true, record, removeById);
     expect(record).toHaveBeenCalledWith(eggs);
-    expect(removeAt).toHaveBeenCalledWith(1);
-    expect(record.mock.invocationCallOrder[0]).toBeLessThan(removeAt.mock.invocationCallOrder[0]);
+    expect(removeById).toHaveBeenCalledWith('eggs');
+    expect(record.mock.invocationCallOrder[0]).toBeLessThan(removeById.mock.invocationCallOrder[0]);
 
     record.mockClear();
-    removeAt.mockClear();
-    await finishOneTimeItem(eggs, 2, true, false, record, removeAt);
+    removeById.mockClear();
+    await finishOneTimeItem(eggs, true, false, record, removeById);
     expect(record).not.toHaveBeenCalled();
-    expect(removeAt).toHaveBeenCalledWith(2);
+    expect(removeById).toHaveBeenCalledWith('eggs');
   });
 
-  it('restores checked state by id and leaves the live name and note alone', () => {
+  it('removes the right one-time rows when two completions overlap', async () => {
+    const list: OneTimeItem[] = [
+      { id: 'a', name: 'A', note: '', checked: false },
+      { id: 'b', name: 'B', note: '', checked: false },
+      { id: 'c', name: 'C', note: '', checked: false },
+    ];
+    // History writes that finish only when released, like a slow disk.
+    const pending: Array<() => void> = [];
+    const record = () => new Promise<void>((resolve) => pending.push(resolve));
+    const removeById = async (id: string) => {
+      const index = list.findIndex((entry) => entry.id === id);
+      if (index !== -1) list.splice(index, 1);
+    };
+
+    const first = finishOneTimeItem(list[0], true, true, record, removeById);
+    const second = finishOneTimeItem(list[1], true, true, record, removeById);
+    pending[0]();
+    await first;
+    pending[1]();
+    await second;
+
+    expect(list.map((entry) => entry.id)).toEqual(['c']);
+  });
+
+  it('restores checked state by id and leaves the live name and a newer note alone', () => {
     const skim = item('skim', 'Skim now', { note: 'live', checked: false });
     const milk = item('milk', 'Milk now', {
       note: 'live note',
@@ -97,7 +121,37 @@ describe('shopping list rules', () => {
     expect(milk.checked).toBe(true);
     expect(skim.checked).toBe(true);
     expect(skim.name).toBe('Skim now');
+    expect(skim.note).toBe('live');
     expect(milk.children).toHaveLength(1);
+  });
+
+  it('puts the note back when the restored item has none, and only on that item', () => {
+    const skim = item('skim', 'Skim', { checked: true });
+    const milk = item('milk', 'Milk', { note: '', checked: false, children: [skim] });
+    const snapshot: RegularItemSnapshot = {
+      id: 'milk',
+      name: 'Milk',
+      note: '2L',
+      checked: true,
+      children: [{ id: 'skim', name: 'Skim', note: 'from snapshot', checked: true }],
+    };
+
+    expect(restoreRegularFromHistory([milk], 'milk', snapshot)).toBe(true);
+    expect(milk.note).toBe('2L');
+    expect(milk.checked).toBe(true);
+    expect(skim.note).toBe('');
+  });
+
+  it('completing and then undoing a regular item brings back its note', async () => {
+    const milk = item('milk', 'Milk', { note: '2L', checked: true });
+    const recorded: RegularItemSnapshot[] = [];
+    await finishRegularItem(milk, true, true, async (current) => {
+      recorded.push({ id: 'milk', name: current.name, note: current.note, checked: current.checked });
+    });
+    expect(milk.note).toBe('');
+
+    expect(restoreRegularFromHistory([milk], 'milk', recorded[0])).toBe(true);
+    expect(milk).toMatchObject({ checked: true, note: '2L' });
   });
 
   it('does not recreate a regular item that is no longer in the tree', () => {
