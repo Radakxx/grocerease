@@ -1,5 +1,5 @@
 <template>
-    <ion-modal class="edit-item-modal" ref="addItemModal" @ionModalDidPresent="onModalPresented" @ionModalWillDismiss="onModalWillDismiss">
+    <ion-modal class="edit-item-modal" ref="addItemModal" @ionModalDidPresent="onModalPresented" @ionModalWillDismiss="onModalWillDismiss" @ionModalDidDismiss="onModalDidDismiss">
         <div class="edit-item-shell">
         <ion-header>
             <ion-toolbar>
@@ -19,7 +19,7 @@
                     :class="{ 'ion-invalid': nameInvalid, 'ion-touched': nameInvalid }"
                     :error-text="NAME_SEPARATOR_ERROR"></ion-input>
             </ion-item>
-            <ion-item v-if="currentItem" class="item-legacy">
+            <ion-item v-if="editing" class="item-legacy">
                 <ion-input 
                     label="Note" 
                     label-placement="stacked"
@@ -28,7 +28,7 @@
                     type="text"
                 ></ion-input>
             </ion-item>
-            <ion-item v-if="currentItem" class="item-legacy checkbox-item">
+            <ion-item v-if="editing" class="item-legacy checkbox-item">
                 <ion-label position="stacked">Checked</ion-label>
                 <ion-checkbox 
                     slot="end"
@@ -42,18 +42,19 @@
                     label="Parent (optional)" 
                     label-placement="stacked"
                     v-model="selectedParent" 
+                    :compare-with="sameItem"
                     placeholder="None (root item)" 
                     interface="popover"
                 >
                     <ion-select-option :value="null">None (root item)</ion-select-option>
-                    <ion-select-option v-for="parent in possibleParents" :key="getItemPath(parent)" :value="parent">
-                        {{ getItemPath(parent) }}
+                    <ion-select-option v-for="option in parentOptions" :key="option.item.id" :value="option.item">
+                        {{ option.label }}
                     </ion-select-option>
                 </ion-select>
             </ion-item>
             
             <!-- Add new child when editing -->
-            <div v-if="currentItem" class="add-child-section">
+            <div v-if="editing" class="add-child-section">
                 <ion-item class="item-legacy">
                     <ion-input 
                         label="Add sub-item" 
@@ -73,11 +74,11 @@
 
             <!-- Sub-items scroll on their own. Text fields stay outside that
                  scroller, because Android misplaces inputs once it has to scroll. -->
-            <div v-if="currentItem && localChildren.length > 0" class="children-section">
+            <div v-if="editing && localChildren.length > 0" class="children-section">
                 <ion-item class="item-legacy sub-items-header">
                     <div><strong>Sub-items:</strong></div>
                 </ion-item>
-                <ion-item v-for="(child, index) in localChildren" :key="index" class="item-legacy sub-item-row">
+                <ion-item v-for="(child, index) in localChildren" :key="child.id ?? index" class="item-legacy sub-item-row">
                     <ion-label class="sub-item-name">{{ child.name }}</ion-label>
                     <ion-button slot="end" fill="clear" @click="removeChild(index)">
                         <ion-icon slot="icon-only" :icon="trash"></ion-icon>
@@ -105,20 +106,21 @@ import {
     IonCheckbox,
     alertController,
 } from '@ionic/vue';
-import { ref, defineProps, defineEmits, watch, computed } from 'vue';
+import { ref, defineProps, defineEmits, computed } from 'vue';
 import { add, trash } from 'ionicons/icons';
 import type { ShoppingListItem } from '@/composables/items';
 import { NAME_SEPARATOR_ERROR, nameHasSeparator } from '@/utils/itemTransfer';
 import { createId } from '@/utils/ids';
+import { cloneItemTree, sameItem, type ParentOption } from '@/utils/itemEdit';
 
-const props = defineProps<{ 
+defineProps<{ 
     title: string;
-    possibleParents?: ShoppingListItem[];
-    currentItem?: ShoppingListItem | null;
+    parentOptions?: ParentOption[];
 }>();
 
 const emit = defineEmits<{
     (e: 'item-confirmed', name: string, parent: ShoppingListItem | null, children?: ShoppingListItem[], note?: string, checked?: boolean): void;
+    (e: 'closed'): void;
 }>();
 
 const addItemModal = ref();
@@ -126,6 +128,10 @@ const addItemModalText = ref('');
 const selectedParent = ref<ShoppingListItem | null>(null);
 const newChildName = ref('');
 const input = ref();
+/** The live item being edited, or null when adding. Never changed by the modal. */
+const sourceItem = ref<ShoppingListItem | null>(null);
+const editing = computed(() => sourceItem.value !== null);
+/** A deep copy of the sub-items, made once per edit; only Confirm hands it back. */
 const localChildren = ref<ShoppingListItem[]>([]);
 const localNote = ref('');
 const localChecked = ref(false);
@@ -133,7 +139,7 @@ const localChecked = ref(false);
 // Existing names are not checked, so an item that already has `||` can still be edited.
 const nameInvalid = computed(() => {
     const name = addItemModalText.value.trim();
-    if (props.currentItem && name === props.currentItem.name.trim()) return false;
+    if (sourceItem.value && name === sourceItem.value.name.trim()) return false;
     return nameHasSeparator(name);
 });
 const childNameInvalid = computed(() => nameHasSeparator(newChildName.value));
@@ -144,65 +150,15 @@ const hasDuplicateChildName = (name: string): boolean => {
     );
 };
 
-// Helper to create deep copy of children recursively; each copy gets a new UUID
-const deepCopyChildren = (children: ShoppingListItem[]): ShoppingListItem[] => {
-    return children.map(child => {
-        const copy: ShoppingListItem = {
-            id: createId(),
-            name: child.name,
-            note: child.note,
-            checked: child.checked,
-        };
-        if (child.children) {
-            copy.children = deepCopyChildren(child.children);
-        }
-        return copy;
-    });
-};
-
-// Watch currentItem and create a local copy of children, note, and checked status
-watch(() => props.currentItem, (newItem) => {
-    if (newItem) {
-        if (newItem.children) {
-            // Create a deep copy of children (recursively)
-            localChildren.value = deepCopyChildren(newItem.children);
-        } else {
-            localChildren.value = [];
-        }
-        localNote.value = newItem.note || '';
-        localChecked.value = newItem.checked || false;
-    } else {
-        localChildren.value = [];
-        localNote.value = '';
-        localChecked.value = false;
-    }
-}, { immediate: true });
-
-// Helper to get item path for display (shows hierarchy)
-// Since we don't have parent references, we'll just show the item name
-// For a better UX, we could show depth with indentation or icons
-const getItemPath = (item: ShoppingListItem): string => {
-    return item.name;
-};
-
-const openModal = (modalText: string, currentParent: ShoppingListItem | null = null) => {
-    addItemModalText.value = modalText;
+/** `item` is null when adding. The modal reads it here, not from a prop, so it never sees a stale value. */
+const openModal = (item: ShoppingListItem | null, currentParent: ShoppingListItem | null = null) => {
+    sourceItem.value = item;
+    addItemModalText.value = item ? item.name : '';
     selectedParent.value = currentParent;
     newChildName.value = '';
-    // Reset local values when opening modal
-    if (props.currentItem) {
-        if (props.currentItem.children) {
-            localChildren.value = props.currentItem.children.map(child => ({ ...child }));
-        } else {
-            localChildren.value = [];
-        }
-        localNote.value = props.currentItem.note || '';
-        localChecked.value = props.currentItem.checked || false;
-    } else {
-        localChildren.value = [];
-        localNote.value = '';
-        localChecked.value = false;
-    }
+    localChildren.value = item?.children ? cloneItemTree(item.children) : [];
+    localNote.value = item?.note || '';
+    localChecked.value = item?.checked || false;
     addItemModal.value.$el.present();
 }
 
@@ -223,6 +179,17 @@ function onModalWillDismiss() {
     modalWrapper()?.style.removeProperty('transform');
 }
 
+/** Runs for every way of closing: Cancel, Confirm, or the back button. */
+function onModalDidDismiss() {
+    sourceItem.value = null;
+    selectedParent.value = null;
+    newChildName.value = '';
+    localChildren.value = [];
+    localNote.value = '';
+    localChecked.value = false;
+    emit('closed');
+}
+
 function focusNameInput() {
     const el = input.value?.$el ?? input.value;
     if (el?.setFocus) {
@@ -235,11 +202,6 @@ function focusNameInput() {
 
 const closeModal = () => {
     addItemModal.value.$el.dismiss();
-    selectedParent.value = null;
-    newChildName.value = '';
-    localChildren.value = [];
-    localNote.value = '';
-    localChecked.value = false;
 };
 
 const confirmChildDuplicateProceed = async (): Promise<boolean> => {
@@ -323,19 +285,22 @@ const handleCheckboxChange = (event: CustomEvent) => {
     }
 };
 
+/**
+ * Hands the edit to the page. The modal stays open: the page closes it once the
+ * edit is applied, and leaves it open if the user backs out of a duplicate-name prompt.
+ */
 const confirm = () => {
     if (input.value && addItemModalText.value.trim() && !nameInvalid.value) {
-        // Emit an event with item name, selected parent, children, note, and checked status (if editing)
-        const children = props.currentItem ? localChildren.value : undefined;
-        const note = props.currentItem ? localNote.value : undefined;
-        const checked = props.currentItem ? localChecked.value : undefined;
+        const children = editing.value ? localChildren.value : undefined;
+        const note = editing.value ? localNote.value : undefined;
+        const checked = editing.value ? localChecked.value : undefined;
         emit('item-confirmed', addItemModalText.value.trim(), selectedParent.value, children, note, checked);
-        closeModal();
     }
 };
 
 defineExpose({
-    openModal
+    openModal,
+    closeModal,
 })
 </script>
 
